@@ -22,7 +22,8 @@ export const TelemetryIdentifier = () => {
       // allows calling telemetry before currentAddress is available (i.e. onboarding)
       if (walletType || walletAddressHash)
         analytics.setWalletContext({ walletAddressHash, walletType });
-      analytics.setDeviceId(deviceId);
+      await useDeviceIdStore.persist.hydrationPromise();
+      analytics.setDeviceId(useDeviceIdStore.getState().deviceId);
       analytics.identify();
     };
 

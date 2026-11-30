@@ -23,8 +23,8 @@ declare global {
       FIREBASE_APP_ID_BX: string;
       FIREBASE_VAPID_BX: string;
       // Telemetry
-      RUDDERSTACK_DATA_PLANE: string;
-      RUDDERSTACK_WRITE_KEY: string;
+      POSTHOG_HOST: string;
+      POSTHOG_API_KEY: string;
       SENTRY_DSN: string;
       SECURE_WALLET_HASH_KEY: string;
       // Development

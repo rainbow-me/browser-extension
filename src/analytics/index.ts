@@ -1,4 +1,4 @@
-import { Analytics as RudderAnalytics } from '@rudderstack/analytics-js-service-worker';
+import { PostHog } from 'posthog-js/dist/module.no-external';
 
 import { EventProperties, event } from '~/analytics/event';
 import { UserProperties } from '~/analytics/userProperties';
@@ -13,7 +13,6 @@ const IS_TESTING = process.env.IS_TESTING === 'true';
 
 /**
  * Metadata about the current application and browser/device.
- * `context` doesn't come for free in @rudderstack/analytics-js-service-worker
  */
 const context = {
   direct: true /* collect ip address for geoip */,
@@ -32,83 +31,75 @@ const context = {
 };
 
 export class Analytics {
-  client?: RudderAnalytics;
+  client?: PostHog;
   deviceId?: string;
   walletAddressHash?: WalletContext['walletAddressHash'];
   walletType?: WalletContext['walletType'];
   event = event;
-  disabled = true; // to do: check user setting here
+  disabled = true;
+
+  private preferenceReady = false;
+  private pending: (() => void)[] = [];
 
   constructor() {
-    /**
-     * Adopted `@rudderstack/analytics-js-service-worker` which mirrors
-     * `@rudderstack/rudder-sdk-node` and doesn't rely on the remote fetch
-     * plugin architecture as `@rudderstack/analytics-js` v3.
-     * https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/v3/#plugins
-     */
-
-    // wait for analyticsDisabledStore to be initialized and turn it on if enabled
-    setTimeout(() => {
-      if (useAnalyticsDisabledStore.getState().analyticsDisabled !== true) {
-        this.disabled = false;
-      }
-    }, 10);
-
-    try {
-      this.client = new RudderAnalytics(
-        process.env.RUDDERSTACK_WRITE_KEY,
-        `${process.env.RUDDERSTACK_DATA_PLANE}/v1/batch`,
-        {
-          flushAt: 1,
-        },
-      );
-      logger.debug(`RudderStack initialized`);
-    } catch (e) {
-      logger.error(
-        new RainbowError(`RudderStack failed to initialize`, {
-          cause: e,
-        }),
-      );
+    if (IS_DEV || IS_TESTING) return;
+    if (!process.env.POSTHOG_API_KEY || !process.env.POSTHOG_HOST) {
+      logger.warn('POSTHOG_API_KEY and POSTHOG_HOST are required');
+      return;
     }
+
+    void useAnalyticsDisabledStore.persist
+      .hydrationPromise()
+      .then(() => {
+        this.preferenceReady = true;
+        useAnalyticsDisabledStore.subscribe(
+          (state) => state.analyticsDisabled,
+          (disabled) => (disabled ? this.disable() : this.enable()),
+          { fireImmediately: true },
+        );
+      })
+      .catch((error) => {
+        this.preferenceReady = true;
+        this.disable();
+        logger.error(
+          new RainbowError('Analytics preference failed to load', {
+            cause: error,
+          }),
+        );
+      });
   }
 
   /**
-   * Sends an `identify` event to RudderStack along with the traits you pass in
+   * Sends an `identify` event to PostHog along with the traits you pass in
    * here. This uses the `deviceId` as the identifier, and attaches the hashed
    * wallet address as a property, if available.
    */
   identify(userProperties?: UserProperties) {
-    if (this.disabled || IS_DEV || IS_TESTING || !this.deviceId) return;
     const metadata = this.getDefaultMetadata();
     const traits = { ...metadata, ...userProperties };
-    this.client?.identify({ userId: this.deviceId, traits, context });
-    logger.info('analytics.identify()', {
-      userId: this.deviceId,
-      userProperties,
+    this.enqueue(() => {
+      if (this.deviceId) this.client?.identify(this.deviceId, traits);
     });
   }
 
   /**
-   * Sends a `screen` event to RudderStack.
+   * Sends a `screen` event to PostHog.
    */
   screen(
     name: string,
     params?: Record<string, string>,
     walletContext?: WalletContext,
   ) {
-    if (this.disabled || IS_DEV || IS_TESTING || !this.deviceId) return;
     const metadata = this.getDefaultMetadata();
     const properties = { ...metadata, ...walletContext, ...params };
-    this.client?.screen({ userId: this.deviceId, name, properties, context });
-    logger.info('analytics.screen()', {
-      userId: this.deviceId,
-      name,
-      params,
-    });
+    this.enqueue(
+      () =>
+        this.client?.capture('$screen', { ...properties, $screen_name: name }),
+    );
   }
 
   /**
-   * Send an event to RudderStack. Param `event` must exist in
+   * Send an event to PostHog. Param `event` must exist in
    * `~/analytics/event`, and if properties are associated with it, they must
    * be defined as part of `EventProperties` in the same file
    */
@@ -117,15 +108,9 @@ export class Analytics {
     params?: EventProperties[T],
     walletContext?: WalletContext,
   ) {
-    if (this.disabled || IS_DEV || IS_TESTING || !this.deviceId) return;
     const metadata = this.getDefaultMetadata();
     const properties = { ...metadata, ...walletContext, ...params };
-    this.client?.track({ userId: this.deviceId, event, properties, context });
-    logger.info('analytics.track()', {
-      userId: this.deviceId,
-      event,
-      params,
-    });
+    this.enqueue(() => this.client?.capture(event, properties));
   }
 
   /**
@@ -134,17 +119,21 @@ export class Analytics {
    */
   private getDefaultMetadata() {
     return {
+      ...context,
+      $app_name: 'Rainbow Browser Extension',
+      $app_version: pkg.version,
       walletAddressHash: this.walletAddressHash,
       walletType: this.walletType,
     };
   }
 
   /**
-   * Set `deviceId` for use as the identifier in RudderStack. This DOES NOT call
+   * Set `deviceId` for use as the identifier in PostHog. This DOES NOT call
    * `identify()`, you must do that on your own.
    */
   setDeviceId(deviceId: string) {
     this.deviceId = deviceId;
+    this.flushPending();
     logger.debug(`Set deviceId on analytics instance`, { deviceId });
   }
 
@@ -162,17 +151,87 @@ export class Analytics {
   }
 
   /**
-   * Enable RudderStack tracking. Defaults to enabled.
+   * Enable PostHog tracking. Defaults to enabled.
    */
   enable() {
     this.disabled = false;
+    this.client?.opt_in_capturing({ captureEventName: false });
+    this.flushPending();
   }
 
   /**
-   * Disable RudderStack tracking. Defaults to enabled.
+   * Disable PostHog tracking. Defaults to enabled.
    */
   disable() {
     this.disabled = true;
+    this.pending = [];
+    this.client?.opt_out_capturing();
+  }
+
+  private enqueue(fn: () => void) {
+    if (
+      IS_DEV ||
+      IS_TESTING ||
+      !process.env.POSTHOG_API_KEY ||
+      !process.env.POSTHOG_HOST
+    )
+      return;
+    if (this.preferenceReady && this.disabled) return;
+    this.pending.push(fn);
+    this.flushPending();
+  }
+
+  private flushPending() {
+    if (!this.preferenceReady || this.disabled || !this.deviceId) return;
+    if (!this.client) {
+      try {
+        this.client = new PostHog();
+        this.client.init(process.env.POSTHOG_API_KEY, {
+          api_host: process.env.POSTHOG_HOST,
+          bootstrap: { distinctID: this.deviceId, isIdentifiedID: true },
+          persistence: 'memory',
+          ip: true,
+          save_referrer: false,
+          save_campaign_params: false,
+          // Popup URLs can contain wallet addresses and other route parameters.
+          property_denylist: [
+            '$current_url',
+            '$pathname',
+            '$session_entry_url',
+            '$session_entry_pathname',
+            '$session_entry_referrer',
+          ],
+          opt_out_capturing_persistence_type: 'localStorage',
+          autocapture: false,
+          capture_pageview: false,
+          capture_pageleave: false,
+          capture_performance: false,
+          capture_exceptions: false,
+          disable_session_recording: true,
+          disable_surveys: true,
+          advanced_disable_flags: true,
+          // Send immediately: extension popups can close before a batch flushes.
+          request_batching: false,
+          before_send: (event) => {
+            if (this.disabled) return null;
+            // The SDK adds popup URLs to automatic person properties too.
+            delete event.$set_once;
+            return event;
+          },
+        });
+        this.client.opt_in_capturing({ captureEventName: false });
+      } catch (error) {
+        this.disable();
+        this.client = undefined;
+        logger.error(
+          new RainbowError('PostHog failed to initialize', { cause: error }),
+        );
+        return;
+      }
+    }
+    const pending = this.pending;
+    this.pending = [];
+    for (const fn of pending) fn();
   }
 }
 
