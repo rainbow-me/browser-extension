@@ -1,4 +1,6 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+
+import { ahaHttp } from '../network/aha';
 
 import { autoDiscoverAccounts, autoDiscoverAccountsFromIndex } from './utils';
 
@@ -78,4 +80,20 @@ test('[keychain/utils] :: should be able to autodiscover accounts when none have
     deriveWallet: (i) => ({ address: ACCOUNTS_2[i] }),
   });
   expect(accountsEnabled).toBe(1);
+});
+
+test('[keychain/utils] :: discovery timeout falls back to the first account', async () => {
+  const request = vi
+    .spyOn(ahaHttp, 'get')
+    .mockRejectedValueOnce(new DOMException('Aborted', 'AbortError'));
+  try {
+    await expect(
+      autoDiscoverAccounts({
+        deriveWallet: (i) => ({ address: ACCOUNTS[i] }),
+      }),
+    ).resolves.toEqual({ accountsEnabled: 1 });
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally {
+    request.mockRestore();
+  }
 });
