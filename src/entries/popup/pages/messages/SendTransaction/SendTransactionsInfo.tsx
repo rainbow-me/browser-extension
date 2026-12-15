@@ -1,22 +1,24 @@
+import type { TransactionRequest } from '@ethersproject/abstract-provider';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ReactNode, memo, useState } from 'react';
 import { Address } from 'viem';
 
 import {
   DAppStatus,
-  TransactionScanResultType,
+  VerificationStatus,
 } from '~/core/graphql/__generated__/metadata';
 import { i18n } from '~/core/languages';
 import { useUserAssets } from '~/core/resources/assets';
-import { DappMetadata, useDappMetadata } from '~/core/resources/metadata/dapp';
+import type { DappMetadata } from '~/core/resources/metadata/dapp';
+import type { SendCallsParams } from '~/core/sendCalls/types';
 import {
   useCurrentCurrencyStore,
   useCurrentThemeStore,
   useNonceStore,
 } from '~/core/state';
+import type { ActiveSession } from '~/core/state/appSessions';
 import { useTestnetModeStore } from '~/core/state/currentSettings/testnetMode';
 import { useSelectedTokenStore } from '~/core/state/selectedToken';
-import { ProviderRequestPayload } from '~/core/transports/providerRequestTransport';
 import { ChainId } from '~/core/types/chains';
 import { truncateAddress } from '~/core/utils/address';
 import { getChain } from '~/core/utils/chains';
@@ -42,41 +44,30 @@ import { ChainBadge } from '~/entries/popup/components/ChainBadge/ChainBadge';
 import { DappIcon } from '~/entries/popup/components/DappIcon/DappIcon';
 import { Tag } from '~/entries/popup/components/Tag';
 import { triggerToast } from '~/entries/popup/components/Toast/Toast';
-import { useAppSession } from '~/entries/popup/hooks/useAppSession';
 import { useNativeAsset } from '~/entries/popup/hooks/useNativeAsset';
 import { useRainbowNavigate } from '~/entries/popup/hooks/useRainbowNavigate';
 import { useUserNativeAsset } from '~/entries/popup/hooks/useUserNativeAsset';
 import { ROUTES } from '~/entries/popup/urls';
 
-import {
-  DappHostName,
-  MaliciousRequestWarning,
-  getDappStatusBadge,
-} from '../DappScanStatus';
+import { DappHostName, getDappStatusBadge } from '../DappScanStatus';
 import {
   overflowGradientDark,
   overflowGradientLight,
 } from '../OverflowGradient.css';
 import { SimulationOverview } from '../Simulation';
 import { CopyButton, TabContent, Tabs } from '../Tabs';
+import { getTransferRecipient } from '../data/requestPayload';
+import type { PreviewResult } from '../ui/signingPreviewQueries';
+import { type SigningTarget, useSigningTarget } from '../ui/useSigningTarget';
 import { useHasEnoughGas } from '../useHasEnoughGas';
-import {
-  SimulationQueryResult,
-  TransactionSimulation,
-} from '../useSimulateTransaction';
-
-import {
-  getSendCallsParams,
-  getTransactionRequestsFromRequest,
-  isWalletSendCallsRequest,
-} from './normalizeRequest';
 
 interface SendTransactionProps {
-  request: ProviderRequestPayload;
-  /** Single chain for simulation, tabs, and gas (parent-derived). */
+  transaction: TransactionRequest | null;
+  calls?: SendCallsParams['calls'];
+  activeSession: ActiveSession;
+  dappMetadata: DappMetadata | null;
   chainId: ChainId;
-  dappStatusForUi?: DAppStatus;
-  simulationResult?: SimulationQueryResult;
+  preview: PreviewResult;
   onRejectRequest: ({
     preventWindowClose,
   }: {
@@ -122,13 +113,11 @@ const InfoRow = ({
   </Box>
 );
 
-const Overview = memo(function Overview({
+function RequestContext({
   chainId,
-  simulationResult,
   metadata,
 }: {
   chainId: ChainId;
-  simulationResult?: SimulationQueryResult;
   metadata: DappMetadata | null;
 }) {
   const { badge, color } = getDappStatusBadge(
@@ -137,27 +126,8 @@ const Overview = memo(function Overview({
   );
   const chainName = getChain({ chainId }).name;
 
-  const simulation = simulationResult?.data;
-  const status =
-    simulationResult?.status === 'error' && simulationResult?.isRefetching
-      ? 'pending'
-      : simulationResult?.status ?? 'pending';
-  const error = simulationResult?.error ?? null;
-
   return (
-    <Stack space="16px" paddingTop="14px">
-      <Text size="12pt" weight="semibold" color="labelTertiary">
-        {i18n.t('simulation.title')}
-      </Text>
-
-      <SimulationOverview
-        simulation={simulation}
-        status={status}
-        error={error}
-      />
-
-      <Separator color="separatorTertiary" />
-
+    <>
       {chainId && chainName && (
         <InfoRow
           symbol="network"
@@ -189,48 +159,41 @@ const Overview = memo(function Overview({
           }
         />
       )}
-    </Stack>
+    </>
   );
-});
+}
+
+const verificationLabels = {
+  [VerificationStatus.Verified]: 'verified',
+  [VerificationStatus.Unverified]: 'unverified',
+  [VerificationStatus.Unknown]: 'simulation.unknown',
+};
 
 const TransactionDetails = memo(function TransactionDetails({
-  simulation,
+  target,
+  recipient,
   session,
 }: {
-  simulation: TransactionSimulation;
+  target?: SigningTarget;
+  recipient?: Address;
   session: { address: Address; chainId: ChainId };
 }) {
-  const metaTo = simulation.meta?.to;
-  const metaTransferTo = simulation.meta?.transferTo;
-
-  const isContract = metaTo?.function || metaTo?.created;
-
   const nonce = useNonceStore((s) => s.getNonce(session)?.currentNonce);
-
-  const functionName = metaTo?.function?.split('(')[0];
-  const contract = metaTo && {
-    address: metaTo.address as Address,
-    name: metaTo.name,
-    iconUrl: metaTo.iconURL,
-  };
-  const isSourceCodeVerified = metaTo?.sourceCodeStatus === 'VERIFIED';
-  const contractCreatedAt = metaTo?.created;
+  const isContract = target?.type === 'contract';
+  const status = target?.sourceCodeStatus;
 
   return (
-    <Box gap="16px" display="flex" flexDirection="column" paddingTop="14px">
-      {metaTransferTo && (
+    <Box gap="16px" display="flex" flexDirection="column">
+      {recipient && (
         <InfoRow
           symbol="person"
           label={i18n.t('simulation.to')}
           value={
-            <AddressDisplay
-              address={metaTransferTo.address as Address}
-              chainId={session.chainId}
-            />
+            <AddressDisplay address={recipient} chainId={session.chainId} />
           }
         />
       )}
-      {contract && (
+      {target && (
         <InfoRow
           symbol={isContract ? 'doc.plaintext' : 'person'}
           label={
@@ -238,48 +201,56 @@ const TransactionDetails = memo(function TransactionDetails({
           }
           value={
             <AddressDisplay
-              address={contract.address}
-              contract={contract}
+              address={target.address}
+              contract={
+                target.name
+                  ? { name: target.name, iconUrl: target.iconUrl }
+                  : undefined
+              }
               chainId={session.chainId}
               color="labelSecondary"
             />
           }
         />
       )}
-      {functionName && (
+      {target?.method && (
         <InfoRow
           symbol="curlybraces"
           label={i18n.t('simulation.function')}
           value={
             <Tag size="12pt" color="labelSecondary" bleed>
-              {functionName}
+              {target.method}
             </Tag>
           }
         />
       )}
-      {metaTo?.sourceCodeStatus && (
+      {status && (
         <InfoRow
           symbol="doc.text.magnifyingglass"
           label={i18n.t('simulation.source_code')}
           value={
             <Tag
               size="12pt"
-              color={isSourceCodeVerified ? 'green' : 'labelSecondary'}
+              color={
+                status === VerificationStatus.Verified
+                  ? 'green'
+                  : 'labelSecondary'
+              }
               bleed
             >
-              {isSourceCodeVerified ? i18n.t('verified') : i18n.t('unverified')}
+              {i18n.t(verificationLabels[status])}
             </Tag>
           }
         />
       )}
-      {contractCreatedAt && (
+      {target?.createdAt && (
         <InfoRow
           symbol="calendar"
           label={i18n.t('simulation.contract_created_at')}
-          value={formatRelativeDate(contractCreatedAt)}
+          value={formatRelativeDate(target.createdAt)}
         />
       )}
-      {!!nonce && (
+      {nonce != null && (
         <InfoRow symbol="number" label={i18n.t('nonce')} value={nonce} />
       )}
     </Box>
@@ -316,7 +287,7 @@ const BatchTransactionData = memo(function BatchTransactionData({
   callsData,
   expanded,
 }: {
-  callsData: Array<{ to?: string; data: string; value?: string }>;
+  callsData: SendCallsParams['calls'];
   expanded: boolean;
 }) {
   const allDataCopyValue = callsData
@@ -324,7 +295,7 @@ const BatchTransactionData = memo(function BatchTransactionData({
       (call, i) =>
         `${i18n.t('approve_request.batch_call_label', { index: i + 1 })}${
           call.to ? ` → ${call.to}` : ''
-        }\n${call.data}`,
+        }\n${call.data ?? '0x'}`,
     )
     .join('\n\n');
 
@@ -337,10 +308,12 @@ const BatchTransactionData = memo(function BatchTransactionData({
               {i18n.t('approve_request.batch_call_label', {
                 index: index + 1,
               })}
-              {call.to ? ` → ${truncateAddress(call.to as Address)}` : ''}
+              {call.to ? ` → ${truncateAddress(call.to)}` : ''}
             </Text>
             <Text size="12pt" weight="medium" color="labelSecondary">
-              <span style={{ wordWrap: 'break-word' }}>{call.data}</span>
+              <span style={{ wordWrap: 'break-word' }}>
+                {call.data ?? '0x'}
+              </span>
             </Text>
           </Box>
         ))}
@@ -404,132 +377,55 @@ function BalanceLoadingSkeleton() {
 }
 
 function TransactionInfo({
-  request,
-  dappMetadata,
+  info,
   expanded,
   onExpand,
-  simulationResult,
-  chainId,
 }: {
-  request: ProviderRequestPayload;
-  dappMetadata: DappMetadata | null;
+  info: Omit<SendTransactionProps, 'onRejectRequest'>;
   expanded: boolean;
   onExpand: VoidFunction;
-  simulationResult?: SimulationQueryResult;
-  chainId: ChainId;
 }) {
-  const { activeSession } = useAppSession({ host: dappMetadata?.appHost });
+  const { transaction, calls, activeSession, dappMetadata, preview, chainId } =
+    info;
+  const target = useSigningTarget(chainId, transaction?.to, transaction?.data);
 
-  const transactionRequests = getTransactionRequestsFromRequest(request);
-  const sendParams = getSendCallsParams(request);
-  const isBatch = isWalletSendCallsRequest(request);
-
-  const callsData =
-    sendParams?.calls.map((call) => ({
-      to: call.to,
-      data: call.data ?? '0x',
-      value: call.value,
-    })) ?? [];
-
-  const simulation = simulationResult?.data;
-
+  const data = transaction?.data?.toString() ?? '';
   const tabLabel = (tab: string) => i18n.t(tab, { scope: 'simulation.tabs' });
-  const dappBadge = dappMetadata
-    ? getDappStatusBadge(dappMetadata?.status || DAppStatus.Unverified, {
-        size: 12,
-      })
-    : null;
+  const context = <RequestContext chainId={chainId} metadata={dappMetadata} />;
 
   return (
-    <>
-      <Tabs
-        tabs={
-          !simulation && simulationResult?.status === 'error'
-            ? [tabLabel('overview'), tabLabel('data')]
-            : [tabLabel('overview'), tabLabel('details'), tabLabel('data')]
-        }
-        expanded={expanded}
-        onExpand={onExpand}
-      >
-        <TabContent value={tabLabel('overview')}>
-          <Overview
-            chainId={chainId}
-            simulationResult={simulationResult}
-            metadata={dappMetadata}
-          />
-        </TabContent>
-        {simulation && (
-          <TabContent value={tabLabel('details')}>
-            <Stack space="16px" paddingTop="14px">
-              {chainId && getChain({ chainId }).name && (
-                <InfoRow
-                  symbol="network"
-                  label={i18n.t('chain')}
-                  value={
-                    <Inline space="6px" alignVertical="center">
-                      <ChainBadge chainId={chainId} size={14} />
-                      <Text
-                        size="12pt"
-                        weight="semibold"
-                        color="labelSecondary"
-                      >
-                        {getChain({ chainId }).name}
-                      </Text>
-                    </Inline>
-                  }
-                />
-              )}
-              {dappMetadata && dappBadge && (
-                <InfoRow
-                  symbol="app.badge.checkmark"
-                  label="App"
-                  value={
-                    <Tag
-                      size="12pt"
-                      color={dappBadge.color}
-                      bleed
-                      left={
-                        dappBadge.badge && (
-                          <Bleed vertical="3px">{dappBadge.badge}</Bleed>
-                        )
-                      }
-                    >
-                      {dappMetadata.appName}
-                    </Tag>
-                  }
-                />
-              )}
-              <TransactionDetails
-                session={activeSession!}
-                simulation={simulation}
-              />
-            </Stack>
-          </TabContent>
-        )}
-        <TabContent value={tabLabel('data')}>
-          {isBatch ? (
-            <BatchTransactionData callsData={callsData} expanded={expanded} />
-          ) : (
-            <TransactionData
-              data={transactionRequests?.[0]?.data?.toString() ?? ''}
-              expanded={expanded}
+    <Tabs
+      tabs={[tabLabel('overview'), tabLabel('details'), tabLabel('data')]}
+      expanded={expanded}
+      onExpand={onExpand}
+    >
+      <TabContent value={tabLabel('overview')}>
+        <Stack space="16px" paddingTop="14px">
+          <SimulationOverview preview={preview} target={target} />
+          <Separator color="separatorTertiary" />
+          {context}
+        </Stack>
+      </TabContent>
+      <TabContent value={tabLabel('details')}>
+        <Stack space="16px" paddingTop="14px">
+          {context}
+          {activeSession && (
+            <TransactionDetails
+              session={{ address: activeSession.address, chainId }}
+              target={target}
+              recipient={getTransferRecipient(data)}
             />
           )}
-        </TabContent>
-      </Tabs>
-
-      {!expanded &&
-        simulation &&
-        simulation.scanning.result !== TransactionScanResultType.Ok && (
-          <MaliciousRequestWarning
-            title={i18n.t(
-              'approve_request.malicious_transaction_warning.title',
-            )}
-            description={simulation.scanning.description}
-            symbol="exclamationmark.octagon.fill"
-          />
+        </Stack>
+      </TabContent>
+      <TabContent value={tabLabel('data')}>
+        {calls ? (
+          <BatchTransactionData callsData={calls} expanded={expanded} />
+        ) : (
+          <TransactionData data={data} expanded={expanded} />
         )}
-    </>
+      </TabContent>
+    </Tabs>
   );
 }
 
@@ -728,28 +624,19 @@ function InsuficientGasFunds({
   );
 }
 
+/**
+ * Keeps the network, app and raw calldata available when the RPC cannot simulate.
+ */
 export function SendTransactionInfo({
-  request,
-  chainId,
-  dappStatusForUi,
-  simulationResult,
   onRejectRequest,
+  ...info
 }: SendTransactionProps) {
-  const dappUrl = request?.meta?.sender?.url || '';
-  const { data: dappMetadata } = useDappMetadata({ url: dappUrl });
-
-  const { activeSession } = useAppSession({ host: dappMetadata?.appHost });
-
-  const isBatch = isWalletSendCallsRequest(request);
-  const sendParams = getSendCallsParams(request);
-
+  const { activeSession, chainId, calls, dappMetadata } = info;
   const [expanded, setExpanded] = useState(false);
-
-  const statusForUi = dappStatusForUi ?? dappMetadata?.status;
-  const isScamDapp = statusForUi === DAppStatus.Scam;
-
   const { hasEnough: hasEnoughGas, isLoading: isGasLoading } =
     useHasEnoughGas(activeSession);
+
+  const isScamDapp = dappMetadata?.status === DAppStatus.Scam;
 
   return (
     <Box
@@ -779,13 +666,13 @@ export function SendTransactionInfo({
               <Stack space="12px">
                 <DappHostName
                   hostName={dappMetadata?.appHostName}
-                  dappStatus={statusForUi}
+                  dappStatus={dappMetadata?.status}
                 />
                 {isScamDapp ? (
                   <Text align="center" size="14pt" weight="bold" color="red">
                     {i18n.t('approve_request.dangerous_request')}
                   </Text>
-                ) : isBatch ? (
+                ) : calls ? (
                   <Inline
                     alignVertical="center"
                     alignHorizontal="center"
@@ -794,7 +681,7 @@ export function SendTransactionInfo({
                   >
                     <Text size="14pt" weight="bold" color="labelSecondary">
                       {i18n.t('approve_request.batch_request_title', {
-                        count: sendParams?.calls?.length ?? 0,
+                        count: calls.length,
                       })}
                     </Text>
                     {(() => {
@@ -835,27 +722,22 @@ export function SendTransactionInfo({
           </motion.div>
         )}
       </AnimatePresence>
-      {/* Show loading skeleton while balance is being fetched */}
       {isGasLoading ? (
         <BalanceLoadingSkeleton />
-      ) : /* Show insufficient funds if user doesn't have enough gas */ hasEnoughGas ===
-        false ? (
+      ) : hasEnoughGas === false ? (
         activeSession && (
           <InsuficientGasFunds
             session={activeSession}
             onRejectRequest={onRejectRequest}
           />
         )
-      ) : getTransactionRequestsFromRequest(request) ? (
+      ) : (
         <TransactionInfo
-          request={request}
-          dappMetadata={dappMetadata}
+          info={info}
           expanded={expanded}
           onExpand={() => setExpanded((e) => !e)}
-          simulationResult={simulationResult}
-          chainId={chainId}
         />
-      ) : null}
+      )}
     </Box>
   );
 }

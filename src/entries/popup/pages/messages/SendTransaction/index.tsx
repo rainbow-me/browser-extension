@@ -1,4 +1,3 @@
-import { TransactionRequest } from '@ethersproject/abstract-provider';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Address, getAddress } from 'viem';
 
@@ -6,20 +5,19 @@ import { analytics } from '~/analytics';
 import { event } from '~/analytics/event';
 import { getWalletContext } from '~/analytics/util';
 import config from '~/core/firebase/remoteConfig';
-import {
-  DAppStatus,
-  type Transaction as SimulateTransactionInput,
-  TransactionScanResultType,
-} from '~/core/graphql/__generated__/metadata';
 import { i18n } from '~/core/languages';
 import { useDappMetadata } from '~/core/resources/metadata/dapp';
-import { envelopeToTransactionRequest } from '~/core/sendCalls/prepareEnvelope';
+import {
+  envelopeToTransactionRequest,
+  getDelegationCode,
+} from '~/core/sendCalls/prepareEnvelope';
 import { useGasStore } from '~/core/state';
 import { useConnectedToHardhatStore } from '~/core/state/currentSettings/connectedToHardhat';
 import { useFeatureFlagLocalOverwriteStore } from '~/core/state/currentSettings/featureFlags';
 import { useNetworkStore } from '~/core/state/networks/networks';
 import { ProviderRequestPayload } from '~/core/transports/providerRequestTransport';
 import { AddressOrEth } from '~/core/types/assets';
+import { ChainId } from '~/core/types/chains';
 import { NewTransaction, TxHash } from '~/core/types/transactions';
 import { chainIdToUse } from '~/core/utils/chains';
 import { getDappHost } from '~/core/utils/connectedApps';
@@ -38,12 +36,11 @@ import { RainbowError, logger } from '~/logger';
 import { popupClient } from '../../../handlers/background';
 import * as wallet from '../../../handlers/wallet';
 import { AccountSigningWith } from '../AccountSigningWith';
-import { useSimulateTransaction } from '../useSimulateTransaction';
+import { useTransactionPreview } from '../ui/signingPreviewQueries';
 
 import { SendTransactionActions } from './SendTransactionActions';
 import { SendTransactionInfo } from './SendTransactionsInfo';
 import {
-  getChainIdForRequest,
   getSendCallsParams,
   getTransactionRequestFromRequest,
   isWalletSendCallsRequest,
@@ -83,82 +80,41 @@ export function SendTransaction({
   const isSendCalls = isWalletSendCallsRequest(request);
   const sendParams = useMemo(() => getSendCallsParams(request), [request]);
 
-  const chainId = useMemo(
-    () =>
-      chainIdToUse(
-        connectedToHardhat,
-        connectedToHardhatOp,
-        getChainIdForRequest(request, activeSession?.chainId),
-      ),
-    [request, activeSession?.chainId, connectedToHardhat, connectedToHardhatOp],
+  const chainId = chainIdToUse(
+    connectedToHardhat,
+    connectedToHardhatOp,
+    sendParams
+      ? Number(sendParams.chainId)
+      : activeSession?.chainId ?? ChainId.mainnet,
   );
-  const sendCallsFlowReady = !isSendCalls || !!selectedWallet;
 
-  const { data: preparedEnvelope, isPending: envelopePending } =
-    usePrepareSendCallsEnvelope({
-      sendParams,
-      from: selectedWallet as Address | undefined,
-      enabled: isSendCalls && sendCallsFlowReady,
-    });
-
-  /** Gas + simulation use one request: the prepared envelope for `wallet_sendCalls`, else the dapp tx. */
-  const transactionRequest = useMemo((): TransactionRequest | null => {
-    if (isSendCalls) {
-      if (!preparedEnvelope || !sendParams) return null;
-      return envelopeToTransactionRequest(
-        preparedEnvelope,
-        chainId,
-        (sendParams.from ?? selectedWallet) as Address,
-      );
-    }
-    return getTransactionRequestFromRequest(request);
-  }, [
-    isSendCalls,
-    preparedEnvelope,
+  const {
+    data: preparedEnvelope,
+    isPending: envelopePending,
+    isError: envelopeFailed,
+  } = usePrepareSendCallsEnvelope(
+    request.id,
     sendParams,
-    request,
-    chainId,
-    selectedWallet,
-  ]);
+    activeSession?.address,
+  );
 
-  const simulationTransaction = useMemo((): SimulateTransactionInput | null => {
-    if (!sendCallsFlowReady || !transactionRequest) return null;
-    const to = transactionRequest.to?.toString() ?? '';
-    if (!to) return null;
-    const row: SimulateTransactionInput = {
-      from: transactionRequest.from?.toString() ?? '',
-      to,
-      value: transactionRequest.value?.toString() ?? '0',
-      data: transactionRequest.data?.toString() ?? '0x',
-    };
-    const auth = preparedEnvelope?.authorization_list;
-    if (isSendCalls && auth?.length) {
-      row.authorization_list = auth.map((a) => ({
-        address: a.address,
-        chainId: String(a.chainId),
-        nonce: String(a.nonce),
-      }));
-    }
-    return row;
-  }, [transactionRequest, preparedEnvelope, isSendCalls, sendCallsFlowReady]);
+  const transaction = getTransactionRequestFromRequest(request);
+  const delegationCode = getDelegationCode(preparedEnvelope);
+  const transactionRequest = useMemo(
+    () =>
+      preparedEnvelope
+        ? envelopeToTransactionRequest(preparedEnvelope, chainId)
+        : transaction,
+    [transaction, preparedEnvelope, chainId],
+  );
 
-  const simulationResult = useSimulateTransaction({
+  const preview = useTransactionPreview({
+    id: request.id,
+    address: selectedWallet,
     chainId,
-    transaction: simulationTransaction,
-    domain: request?.meta?.sender?.url || '',
+    transaction: transactionRequest,
+    delegationCode,
   });
-
-  const effectiveDappStatus = useMemo(() => {
-    const meta = dappMetadata?.status;
-    if (simulationResult.status !== 'success' || !simulationResult.data) {
-      return meta;
-    }
-    const scan = simulationResult.data.scanning.result;
-    if (scan === TransactionScanResultType.Malicious) return DAppStatus.Scam;
-    if (scan === TransactionScanResultType.Warning)
-      return meta ?? DAppStatus.Unverified;
-    return meta;
-  }, [dappMetadata?.status, simulationResult.status, simulationResult.data]);
 
   const isSigningWithDevice = useMemo(() => {
     const signingWithDevice =
@@ -411,10 +367,12 @@ export function SendTransaction({
       style={{ height: POPUP_DIMENSIONS.height, overflow: 'hidden' }}
     >
       <SendTransactionInfo
-        request={request}
+        activeSession={activeSession}
+        dappMetadata={dappMetadata}
+        transaction={transaction}
+        calls={sendParams?.calls}
         chainId={chainId}
-        dappStatusForUi={effectiveDappStatus}
-        simulationResult={simulationResult}
+        preview={envelopeFailed ? 'unavailable' : preview}
         onRejectRequest={rejectRequest}
       />
       <Stack space="20px" padding="20px">
@@ -434,9 +392,7 @@ export function SendTransaction({
             chainId={chainId}
             address={activeSession?.address}
             transactionRequest={transactionRequest}
-            simulatedGasLimit={
-              isSendCalls ? simulationResult.data?.gasEstimate : undefined
-            }
+            delegationCode={delegationCode}
             plainTriggerBorder
             feeInfoButton={
               isSendCalls
@@ -457,7 +413,8 @@ export function SendTransaction({
           onAcceptRequest={onAcceptRequest}
           onRejectRequest={onRejectRequest}
           loading={loading || (isSendCalls && envelopePending)}
-          dappStatus={effectiveDappStatus}
+          dappStatus={dappMetadata?.status}
+          reverted={preview === 'reverted'}
           signingWithDevice={isSigningWithDevice}
         />
       </Stack>

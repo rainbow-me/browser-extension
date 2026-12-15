@@ -1,11 +1,8 @@
 import { DAppStatus } from '~/core/graphql/__generated__/metadata';
 import { i18n } from '~/core/languages';
-import { shortcuts } from '~/core/references/shortcuts';
 import { ActiveSession } from '~/core/state/appSessions';
 import { Inline } from '~/design-system';
 import { useApproveAppRequestValidations } from '~/entries/popup/hooks/approveAppRequest/useApproveAppRequestValidations';
-import useKeyboardAnalytics from '~/entries/popup/hooks/useKeyboardAnalytics';
-import { useKeyboardShortcut } from '~/entries/popup/hooks/useKeyboardShortcut';
 
 import { AcceptRequestButton, RejectRequestButton } from '../BottomActions';
 
@@ -16,6 +13,7 @@ export const SendTransactionActions = ({
   waitingForDevice,
   loading = false,
   dappStatus,
+  reverted,
   signingWithDevice,
 }: {
   session: ActiveSession;
@@ -24,24 +22,11 @@ export const SendTransactionActions = ({
   waitingForDevice: boolean;
   loading: boolean;
   dappStatus?: DAppStatus;
+  reverted: boolean;
   signingWithDevice: boolean;
 }) => {
   const { enoughNativeAssetForGas, buttonLabel } =
     useApproveAppRequestValidations({ session, dappStatus, signingWithDevice });
-
-  const { trackShortcut } = useKeyboardAnalytics();
-  useKeyboardShortcut({
-    handler: (e: KeyboardEvent) => {
-      if (e.key === shortcuts.transaction_request.CANCEL.key) {
-        trackShortcut({
-          key: shortcuts.transaction_request.CANCEL.display,
-          type: 'send.cancel',
-        });
-        e.preventDefault();
-        onRejectRequest();
-      }
-    },
-  });
 
   return (
     <Inline space="12px" wrap={false}>
@@ -57,6 +42,7 @@ export const SendTransactionActions = ({
           label={buttonLabel}
           waitingForDevice={waitingForDevice}
           loading={loading}
+          reverted={reverted}
           dappStatus={dappStatus}
         />
       )}

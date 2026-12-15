@@ -3,7 +3,7 @@ import { TransactionRequest } from '@ethersproject/abstract-provider';
 import { CrosschainQuote, Quote, QuoteError } from '@rainbow-me/swaps';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Address } from 'viem';
+import { Address, type Hex } from 'viem';
 
 import { useEstimateGasLimit, useGasData } from '~/core/resources/gas';
 import { isLegacyMeteorologyFeeData } from '~/core/resources/gas/classification';
@@ -370,27 +370,20 @@ export const useTransactionGas = ({
   address,
   defaultSpeed,
   transactionRequest,
-  simulatedGasLimit,
+  delegationCode,
 }: {
   chainId: ChainId;
   address?: Address;
   defaultSpeed?: GasSpeed;
   transactionRequest: TransactionRequest;
-  /** When set (e.g. from metadata simulation), skip RPC estimate and use this gas limit. */
-  simulatedGasLimit?: string;
+  delegationCode?: Hex;
 }) => {
-  const useRpcEstimate =
-    simulatedGasLimit === undefined || simulatedGasLimit === '';
-  const { data: rpcEstimatedGasLimit } = useEstimateGasLimit(
-    {
-      chainId,
-      transactionRequest: useDebounce(transactionRequest, 500),
-    },
-    { enabled: useRpcEstimate },
-  );
-  const estimatedGasLimit = useRpcEstimate
-    ? rpcEstimatedGasLimit
-    : simulatedGasLimit;
+  const { data: estimatedGasLimit } = useEstimateGasLimit({
+    chainId,
+    transactionRequest: useDebounce(transactionRequest, 500),
+    delegationCode,
+  });
+
   return useGas({
     chainId,
     address,
