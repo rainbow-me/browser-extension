@@ -413,6 +413,7 @@ export function SendTransaction({
           onAcceptRequest={onAcceptRequest}
           onRejectRequest={onRejectRequest}
           loading={loading || (isSendCalls && envelopePending)}
+          disabled={envelopeFailed}
           dappStatus={dappMetadata?.status}
           reverted={preview === 'reverted'}
           signingWithDevice={isSigningWithDevice}
