@@ -41,7 +41,9 @@ export async function rainbowFetch<TData>(
       'Content-Type': 'application/json',
       ...headers,
     },
-    signal: controller.signal,
+    signal: opts.signal
+      ? AbortSignal.any([controller.signal, opts.signal])
+      : controller.signal,
   });
 
   clearTimeout(id);
@@ -129,6 +131,7 @@ export class RainbowFetchClient {
   get<TData>(url?: RequestInfo, opts?: RainbowFetchRequestOpts) {
     return rainbowFetch<TData>(`${this.baseUrl}${url}`, {
       ...merge(this.opts, opts || {}),
+      signal: opts?.signal ?? this.opts.signal,
       method: 'get',
     });
   }
