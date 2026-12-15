@@ -1,5 +1,5 @@
 import { createQueryStore } from '@storesjs/stores';
-import { Chain } from 'viem';
+import { type Address, Chain } from 'viem';
 
 import { fetchNetworks } from '~/core/resources/networks/networks';
 import { useFavoritesStore } from '~/core/state/favorites';
@@ -30,6 +30,13 @@ import {
 } from './constants';
 import { useNetworksStoreMigrationStore } from './migration';
 import { NetworkState, NetworkUserPreferences } from './types';
+
+const ARC_CHAIN_ID = 5042;
+const NATIVE_ASSET_ERC20_ADDRESSES = {
+  [ARC_CHAIN_ID]: '0x3600000000000000000000000000000000000000',
+} satisfies Partial<Record<number, Address>>;
+
+type NativeAsset = BackendNetwork['nativeAsset'] & { erc20Address?: Address };
 
 interface NetworkActions {
   // user-added custom networks store methods
@@ -71,7 +78,8 @@ interface NetworkActions {
   getBackendSupportedChainIds: (includeTestnets?: boolean) => number[];
   getBackendSupportedChain: (chainId: number) => TransformedChain | undefined;
   getNeedsL1SecurityFeeChainIds: () => number[];
-  getChainsNativeAsset: () => Record<number, BackendNetwork['nativeAsset']>;
+  getChainsNativeAsset: () => Record<number, NativeAsset>;
+  getNativeAsset: (chainId: ChainId) => NativeAsset | undefined;
   getChainsLabel: () => Record<number, string>;
   getChainsPrivateMempoolTimeout: () => Record<number, number>;
   getChainsName: () => Record<number, string>;
@@ -642,13 +650,22 @@ export const useNetworkStore = createQueryStore<
     }),
 
     getChainsNativeAsset: createSelector(({ networks }) => {
-      return networks.backendNetworks.networks.reduce((acc, chain) => {
-        return {
-          ...acc,
-          [chain.id]: chain.nativeAsset,
-        };
-      }, {});
+      const addresses: Partial<Record<number, Address>> =
+        NATIVE_ASSET_ERC20_ADDRESSES;
+      const assets: Record<number, NativeAsset> = {};
+
+      for (const { id, nativeAsset } of networks.backendNetworks.networks) {
+        const chainId = toChainId(id);
+        const erc20Address = addresses[chainId];
+        assets[chainId] = erc20Address
+          ? { ...nativeAsset, erc20Address }
+          : nativeAsset;
+      }
+
+      return assets;
     }),
+
+    getNativeAsset: (chainId) => get().getChainsNativeAsset()[chainId],
 
     getChainsLabel: createSelector(({ networks }) => {
       return networks.backendNetworks.networks.reduce(
