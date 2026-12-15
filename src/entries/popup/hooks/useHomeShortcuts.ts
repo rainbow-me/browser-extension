@@ -11,7 +11,6 @@ import { useCurrentHomeSheetStore } from '~/core/state/currentHomeSheet';
 import { useDeveloperToolsEnabledStore } from '~/core/state/currentSettings/developerToolsEnabled';
 import { useFeatureFlagLocalOverwriteStore } from '~/core/state/currentSettings/featureFlags';
 import { useTestnetModeStore } from '~/core/state/currentSettings/testnetMode';
-import { useSelectedNftStore } from '~/core/state/selectedNft';
 import { useSelectedTokenStore } from '~/core/state/selectedToken';
 import { useSelectedTransactionStore } from '~/core/state/selectedTransaction';
 import { ChainId } from '~/core/types/chains';
@@ -58,7 +57,6 @@ export function useHomeShortcuts() {
   const { isWatchingWallet } = useWallets();
   const { testnetMode, setTestnetMode } = useTestnetModeStore();
   const { developerToolsEnabled } = useDeveloperToolsEnabledStore();
-  const { selectedNft } = useSelectedNftStore();
   const location = useLocation();
 
   const allowSend = useMemo(
@@ -127,7 +125,7 @@ export function useHomeShortcuts() {
           navigate(ROUTES.BUY);
           break;
         case shortcuts.home.COPY_ADDRESS.key:
-          if (!selectedNft && !selectedToken && !isTokenDetailsPage) {
+          if (!selectedToken && !isTokenDetailsPage) {
             trackShortcut({
               key: shortcuts.home.COPY_ADDRESS.display,
               type: 'home.copyAddress',
@@ -247,7 +245,6 @@ export function useHomeShortcuts() {
       isTokenDetailsPage,
       trackShortcut,
       navigate,
-      selectedNft,
       selectedToken,
       allowSend,
       navigateToSwaps,

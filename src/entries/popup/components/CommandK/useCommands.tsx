@@ -1,5 +1,5 @@
 import { TranslateOptions } from 'i18n-js';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback } from 'react';
 import { To } from 'react-router-dom';
 import { Address } from 'viem';
 
@@ -23,7 +23,6 @@ import { useHideAssetBalancesStore } from '~/core/state/currentSettings/hideAsse
 import { useHideSmallBalancesStore } from '~/core/state/currentSettings/hideSmallBalances';
 import { useTestnetModeStore } from '~/core/state/currentSettings/testnetMode';
 import { useHiddenAssetStore } from '~/core/state/hiddenAssets/hiddenAssets';
-import { useNftsStore } from '~/core/state/nfts';
 import { usePinnedAssetStore } from '~/core/state/pinnedAssets';
 import { usePopupInstanceStore } from '~/core/state/popupInstances';
 import { useSavedEnsNamesStore } from '~/core/state/savedEnsNames';
@@ -59,7 +58,6 @@ import { triggerToast } from '../Toast/Toast';
 import {
   ContactSearchItem,
   ENSOrAddressSearchItem,
-  NFTSearchItem,
   SearchItem,
   SearchItemType,
   ShortcutSearchItem,
@@ -72,7 +70,6 @@ import { actionLabels } from './references';
 import { CommandKPageState } from './useCommandKNavigation';
 import { useSearchableContacts } from './useSearchableContacts';
 import { useSearchableENSorAddress } from './useSearchableENSOrAddress';
-import { useSearchableNFTs } from './useSearchableNFTs';
 import { useSearchableTokens } from './useSearchableTokens';
 import { useSearchableWallets } from './useSearchableWallets';
 import { handleExportAddresses } from './utils';
@@ -165,16 +162,6 @@ export const getStaticCommandInfo = (): CommandInfo => {
       symbolSize: 16.25,
       toPage: PAGES.MY_TOKENS,
       type: SearchItemType.Shortcut,
-    },
-    myNFTs: {
-      actionLabel: actionLabels.view,
-      name: getCommandName('my_nfts'),
-      page: PAGES.HOME,
-      symbol: 'photo',
-      symbolSize: 16.25,
-      toPage: PAGES.MY_NFTS,
-      type: SearchItemType.Shortcut,
-      hidden: !config.nfts_enabled,
     },
     copyAddress: {
       name: getCommandName('copy_address'),
@@ -480,19 +467,6 @@ export const getStaticCommandInfo = (): CommandInfo => {
       type: SearchItemType.Shortcut,
     },
 
-    // PAGE: NFT_TOKEN_DETAIL
-    hideNft: {
-      actionLabel: actionLabels.activateCommand,
-      hideForWatchedWallets: true,
-      hideFromMainSearch: true,
-      name: getCommandName('hide'),
-      page: PAGES.NFT_TOKEN_DETAIL,
-      symbol: 'eye.slash.fill',
-      shouldRemainOnActiveRoute: true,
-      symbolSize: 15.5,
-      type: SearchItemType.Shortcut,
-    },
-
     // PAGE: UNOWNED_WALLET_DETAIL
     watchUnownedWallet: {
       hideFromMainSearch: true,
@@ -716,7 +690,6 @@ const compileCommandList = (
   contacts: ContactSearchItem[],
   walletSearchResult: ENSOrAddressSearchItem[],
   tokens: (TokenSearchItem | UnownedTokenSearchItem)[],
-  nfts: NFTSearchItem[],
 ): SearchItem[] => {
   const shortcuts = Object.keys(staticInfo)
     .filter((key) => {
@@ -743,7 +716,6 @@ const compileCommandList = (
     ...contacts,
     ...walletSearchResult,
     ...tokens,
-    ...nfts,
   ];
 };
 
@@ -754,8 +726,6 @@ const isENSOrAddressCommand = (
 const isTokenCommand = (
   command: SearchItem | null,
 ): command is TokenSearchItem => command?.type === SearchItemType.Token;
-const isNftCommand = (command: SearchItem | null): command is NFTSearchItem =>
-  command?.type === SearchItemType.NFT;
 const isUnownedTokenCommand = (
   command: SearchItem | null,
 ): command is UnownedTokenSearchItem =>
@@ -797,14 +767,6 @@ export const useCommands = (
 
   const { isWatchingWallet } = useWallets();
   const save = useSavedEnsNamesStore((state) => state.save);
-  const toggleHideNFTStore = useNftsStore((state) => state.toggleHideNFT);
-
-  const hiddenNfts = useNftsStore((state) => state.hidden);
-  const hiddenNftsForAddress = useMemo(
-    () => hiddenNfts[address] || {},
-    [address, hiddenNfts],
-  );
-
   const { data: searchableTokens, isFetchingSearchAssets } =
     useSearchableTokens({
       searchQuery,
@@ -819,7 +781,6 @@ export const useCommands = (
     isFetchingSearchAssets,
     setSelectedCommandNeedsUpdate,
   });
-  const { searchableNFTs } = useSearchableNFTs();
   const { searchableWallets } = useSearchableWallets(currentPage);
   const setSelectedToken = useSelectedTokenStore(
     (state) => state.setSelectedToken,
@@ -856,13 +817,6 @@ export const useCommands = (
       return !!hiddenAssetStore[address]?.[uniqueId];
     },
     [address, hiddenAssetStore],
-  );
-
-  const isNftHidden = useCallback(
-    (nft: NFTSearchItem) => {
-      return !!hiddenNftsForAddress[nft.id || ''];
-    },
-    [hiddenNftsForAddress],
   );
 
   const isTrezor =
@@ -1095,23 +1049,6 @@ export const useCommands = (
     ],
   );
 
-  const toggleHideNFT = useCallback(
-    (nft: NFTSearchItem) => {
-      toggleHideNFTStore(address, nft.id!);
-
-      if (isNftHidden(nft)) {
-        triggerToast({
-          title: i18n.t('nfts.toast.unhidden'),
-        });
-      } else {
-        triggerToast({
-          title: i18n.t('nfts.toast.hidden'),
-        });
-      }
-    },
-    [address, isNftHidden, toggleHideNFTStore],
-  );
-
   const commandOverrides: CommandOverride = React.useMemo(
     () => ({
       // PAGE: HOME
@@ -1130,13 +1067,6 @@ export const useCommands = (
       },
       myContacts: {
         hidden: contacts && Object.keys(contacts).length === 0,
-      },
-      myNFTs: {
-        name: isWatchingWallet
-          ? getCommandName('my_nfts_watched')
-          : getCommandName('my_nfts'),
-        searchTags: isWatchingWallet ? getSearchTags('my_nfts_watched') : [],
-        selectedWallet: ensName || truncateAddress(address),
       },
       copyAddress: {
         action: () => handleCopy(address),
@@ -1475,20 +1405,6 @@ export const useCommands = (
           isTokenCommand(previousPageState.selectedCommand) &&
           toggleHideToken(previousPageState.selectedCommand),
       },
-      hideNft: {
-        ...(isNftCommand(previousPageState.selectedCommand)
-          ? {
-              name: getCommandName(
-                isNftHidden(previousPageState.selectedCommand)
-                  ? 'unhide'
-                  : 'hide',
-              ),
-            }
-          : {}),
-        action: () =>
-          isNftCommand(previousPageState.selectedCommand) &&
-          toggleHideNFT(previousPageState.selectedCommand),
-      },
       copyContactAddress: {
         action: () =>
           isContactCommand(previousPageState.selectedCommand) &&
@@ -1576,7 +1492,6 @@ export const useCommands = (
       isContactAdded,
       currentAddress,
       isTokenHidden,
-      isNftHidden,
       searchQuery,
       navigate,
       handleCopy,
@@ -1592,7 +1507,6 @@ export const useCommands = (
       handleSelectAddress,
       handleSendToWallet,
       toggleHideToken,
-      toggleHideNFT,
       selectSearchTokenAndNavigate,
       handleUUIDCopy,
       getAppUUID,
@@ -1610,7 +1524,6 @@ export const useCommands = (
         searchableContacts,
         searchableENSOrAddress,
         searchableTokens,
-        searchableNFTs,
       ),
     [
       isFullScreen,
@@ -1618,7 +1531,6 @@ export const useCommands = (
       featureFlags.full_watching_wallets,
       commandOverrides,
       searchableTokens,
-      searchableNFTs,
       searchableENSOrAddress,
       searchableWallets,
       searchableContacts,

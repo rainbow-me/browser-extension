@@ -13,9 +13,6 @@ import { CursorTooltip } from '../../components/Tooltip/CursorTooltip';
 import { useUserAssetsBalance } from '../../hooks/useUserAssetsBalance';
 import { useVisibleTokenCount } from '../../hooks/useVisibleTokenCount';
 
-import DisplayModeDropdown from './NFTs/DisplayModeDropdown';
-import SortDropdown from './NFTs/SortDropdown';
-
 export function TabHeader({
   activeTab,
 }: {
@@ -72,8 +69,7 @@ export function TabHeader({
     }
   }, [activeTab]);
 
-  const shouldDisplayBalanceComponent =
-    activeTab !== 'nfts' && activeTab !== 'rewards';
+  const shouldDisplayBalanceComponent = activeTab !== 'rewards';
 
   return (
     <Inset bottom="20px" top="8px">
@@ -120,12 +116,6 @@ export function TabHeader({
           >
             <Inline alignVertical="center">{displayBalanceComponent}</Inline>
           </CursorTooltip>
-        )}
-        {activeTab === 'nfts' && (
-          <Inline alignVertical="center" space="8px">
-            <DisplayModeDropdown />
-            <SortDropdown />
-          </Inline>
         )}
       </Box>
     </Inset>

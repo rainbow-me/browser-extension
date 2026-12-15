@@ -2,6 +2,7 @@ import * as Sentry from '@sentry/react';
 import { AnimatePresence } from 'framer-motion';
 import * as React from 'react';
 import {
+  Navigate,
   Outlet,
   RouteObject,
   RouterProvider,
@@ -47,7 +48,6 @@ import { ConnectedApps } from './pages/home/ConnectedApps';
 import { ConfirmDisableSmartWallet } from './pages/home/Delegations/ConfirmDisableSmartWallet';
 import { Delegations } from './pages/home/Delegations/Delegations';
 import { RevokeDelegationPage } from './pages/home/Delegations/RevokeDelegationPage';
-import { NftDetailsRoute } from './pages/home/NFTs/NFTDetails';
 import { TokenDetails } from './pages/home/TokenDetails/TokenDetails';
 import { ChooseHW } from './pages/hw/chooseHW';
 import { ConnectLedger } from './pages/hw/ledger';
@@ -162,11 +162,8 @@ const ROUTE_DATA = [
   },
   {
     path: ROUTES.NFT_DETAILS(':collectionUniqueId', ':tokenId'),
-    element: (
-      <AnimatedRoute direction="right">
-        <NftDetailsRoute />
-      </AnimatedRoute>
-    ),
+    // Old bookmarks and restored navigation must not mount the retired NFT UI.
+    element: <Navigate to={ROUTES.HOME} replace />,
   },
   {
     path: ROUTES.APPROVE_APP_REQUEST,

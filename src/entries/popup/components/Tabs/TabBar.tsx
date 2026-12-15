@@ -18,8 +18,6 @@ import AirdropIcon from './TabIcons/Airdrop';
 import AirdropSelected from './TabIcons/AirdropSelected';
 import HomeIcon from './TabIcons/Home';
 import HomeSelected from './TabIcons/HomeSelected';
-import NFTsIcon from './TabIcons/NFTs';
-import NFTsSelected from './TabIcons/NFTsSelected';
 
 export const ICON_SIZE = 36;
 
@@ -35,7 +33,7 @@ type TabConfigType = {
     accentColor: string;
     colorMatrixValues: number[];
   }) => ReactElement;
-  name: 'tokens' | 'activity' | 'nfts' | 'rewards';
+  name: 'tokens' | 'activity' | 'rewards';
 };
 
 const tabConfig: TabConfigType[] = [
@@ -48,11 +46,6 @@ const tabConfig: TabConfigType[] = [
     Icon: ActivityIcon,
     SelectedIcon: ActivitySelected,
     name: 'activity',
-  },
-  {
-    Icon: NFTsIcon,
-    SelectedIcon: NFTsSelected,
-    name: 'nfts',
   },
   {
     Icon: AirdropIcon,

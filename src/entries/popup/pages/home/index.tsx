@@ -49,7 +49,6 @@ import { Activities } from './Activity/ActivitiesList';
 import { RevokeApproval } from './Approvals/RevokeApproval';
 import { Header } from './Header';
 import { MoreMenu } from './MoreMenu';
-import { NFTs } from './NFTs/NFTs';
 import { AppConnection } from './NetworkMenu';
 import { RNBWRewards } from './Rewards/RNBWRewards';
 import { TabHeader } from './TabHeader';
@@ -130,7 +129,6 @@ const Tabs = memo(function Tabs({ visibleTabs }: { visibleTabs: Tab[] }) {
       >
         {activeTab === 'tokens' && <Tokens scrollY={scrollY} />}
         {activeTab === 'activity' && <Activities />}
-        {activeTab === 'nfts' && <NFTs />}
         {activeTab === 'rewards' && <RNBWRewards />}
       </Box>
     </>
@@ -148,16 +146,10 @@ export const Home = memo(function Home() {
   const { isWatchingWallet } = useWallets();
 
   // Use reactive hooks for remote config values
-  const nftsEnabled = useRemoteConfig('nfts_enabled');
   const rnbwRewardsEnabled = useRemoteConfig('rnbw_rewards_enabled');
 
   const visibleTabs = useMemo(() => {
     const tabs: Tab[] = ['tokens', 'activity'];
-
-    // Add NFTs tab if feature flag is enabled or in testing/dev
-    if (nftsEnabled || IS_TESTING) {
-      tabs.push('nfts');
-    }
 
     // Add Rewards tab if not watching wallet and feature flag is enabled (or in testing/dev)
     if (!isWatchingWallet && (rnbwRewardsEnabled || IS_TESTING)) {
@@ -165,7 +157,7 @@ export const Home = memo(function Home() {
     }
 
     return tabs;
-  }, [isWatchingWallet, nftsEnabled, rnbwRewardsEnabled]);
+  }, [isWatchingWallet, rnbwRewardsEnabled]);
 
   useEffect(() => {
     if (

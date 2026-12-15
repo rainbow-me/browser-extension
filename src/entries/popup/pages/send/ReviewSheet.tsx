@@ -11,8 +11,7 @@ import { Address } from 'viem';
 import { i18n } from '~/core/languages';
 import { useNetworkStore } from '~/core/state/networks/networks';
 import { ParsedUserAsset } from '~/core/types/assets';
-import { ChainId, ChainName, chainNameToIdMapping } from '~/core/types/chains';
-import { UniqueAsset } from '~/core/types/nfts';
+import { ChainId } from '~/core/types/chains';
 import { truncateAddress } from '~/core/utils/address';
 import {
   getBlockExplorerHostForChain,
@@ -46,8 +45,7 @@ import {
 import { ChainBadge } from '../../components/ChainBadge/ChainBadge';
 import { Checkbox } from '../../components/Checkbox/Checkbox';
 import { ChevronDown } from '../../components/ChevronDown/ChevronDown';
-import { CoinIcon, NFTIcon } from '../../components/CoinIcon/CoinIcon';
-import { parseNftName } from '../../components/CommandK/useSearchableNFTs';
+import { CoinIcon } from '../../components/CoinIcon/CoinIcon';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -246,7 +244,6 @@ export const ReviewSheet = ({
   show,
   toAddress,
   asset,
-  nft,
   primaryAmountDisplay,
   secondaryAmountDisplay,
   waitingForDevice,
@@ -257,7 +254,6 @@ export const ReviewSheet = ({
   show: boolean;
   toAddress: Address;
   asset?: ParsedUserAsset | null;
-  nft?: UniqueAsset;
   primaryAmountDisplay: string;
   secondaryAmountDisplay: string;
   waitingForDevice: boolean;
@@ -278,8 +274,7 @@ export const ReviewSheet = ({
   const [sending, setSending] = useState(false);
   const confirmSendButtonRef = useRef<HTMLButtonElement>(null);
   const chains = getAvailableChains();
-  const assetChainId =
-    asset?.chainId || chainNameToIdMapping[nft?.network || ChainName.mainnet];
+  const assetChainId = asset?.chainId || ChainId.mainnet;
   const chain = useMemo(
     () => chains.find((c) => c.id === assetChainId),
     [assetChainId, chains],
@@ -386,44 +381,24 @@ export const ReviewSheet = ({
                         <Box paddingVertical="6px" height="full">
                           <Rows space="10px" alignVertical="center">
                             <Row>
-                              {nft ? (
-                                <TextOverflow
-                                  size="20pt"
-                                  weight="bold"
-                                  color="label"
-                                >
-                                  {parseNftName(nft.name, nft.id)}
-                                </TextOverflow>
-                              ) : (
-                                <TextOverflow
-                                  size="20pt"
-                                  weight="bold"
-                                  color="label"
-                                >
-                                  {primaryAmountDisplay}
-                                </TextOverflow>
-                              )}
+                              <TextOverflow
+                                size="20pt"
+                                weight="bold"
+                                color="label"
+                              >
+                                {primaryAmountDisplay}
+                              </TextOverflow>
                             </Row>
                             <Row>
-                              {nft ? (
-                                <TextOverflow
-                                  size="12pt"
-                                  weight="bold"
-                                  color="labelTertiary"
-                                >
-                                  {`${nft?.collection.name} #${nft.id}`}
-                                </TextOverflow>
-                              ) : (
-                                <TextOverflow
-                                  size="12pt"
-                                  weight="bold"
-                                  color="labelTertiary"
-                                >
-                                  {shouldHideAmount
-                                    ? i18n.t('token_details.not_available')
-                                    : secondaryAmountDisplay}
-                                </TextOverflow>
-                              )}
+                              <TextOverflow
+                                size="12pt"
+                                weight="bold"
+                                color="labelTertiary"
+                              >
+                                {shouldHideAmount
+                                  ? i18n.t('token_details.not_available')
+                                  : secondaryAmountDisplay}
+                              </TextOverflow>
                             </Row>
                           </Rows>
                         </Box>
@@ -431,13 +406,7 @@ export const ReviewSheet = ({
                       <Column>
                         <Inline alignVertical="center" alignHorizontal="right">
                           <Box>
-                            {nft ? (
-                              <Box>
-                                <NFTIcon asset={nft} size={44} badge={true} />
-                              </Box>
-                            ) : (
-                              <CoinIcon asset={asset} size={44} />
-                            )}
+                            <CoinIcon asset={asset} size={44} />
                           </Box>
                         </Inline>
                       </Column>
