@@ -3,6 +3,7 @@ import {
   type BatchCall,
   type Transaction as DelegationPreparedTransaction,
   prepareBatchedTransaction,
+  supportsDelegation,
 } from '@rainbow-me/delegation';
 import { type Address, type Hex, concatHex, numberToHex } from 'viem';
 
@@ -35,8 +36,11 @@ export async function prepareSendCallsEnvelope({
   from: Address;
   provisionalNonce: number;
 }): Promise<DelegationPreparedTransaction> {
-  const calls = sendCallsParamsToBatchCalls(sendParams, from);
   const chainId = Number(sendParams.chainId);
+  const { supported } = await supportsDelegation({ address: from, chainId });
+  if (!supported) throw new Error('Delegation unavailable for this batch');
+
+  const calls = sendCallsParamsToBatchCalls(sendParams, from);
   const envelope = await prepareBatchedTransaction({
     from,
     calls,

@@ -11,6 +11,7 @@ export const SendTransactionActions = ({
   onAcceptRequest,
   onRejectRequest,
   waitingForDevice,
+  disabled,
   loading = false,
   dappStatus,
   reverted,
@@ -20,6 +21,7 @@ export const SendTransactionActions = ({
   onAcceptRequest: () => void;
   onRejectRequest: () => void;
   waitingForDevice: boolean;
+  disabled: boolean;
   loading: boolean;
   dappStatus?: DAppStatus;
   reverted: boolean;
@@ -41,6 +43,7 @@ export const SendTransactionActions = ({
           onClick={onAcceptRequest}
           label={buttonLabel}
           waitingForDevice={waitingForDevice}
+          disabled={disabled}
           loading={loading}
           reverted={reverted}
           dappStatus={dappStatus}
