@@ -2,6 +2,7 @@ import type { Address } from 'ox/Address';
 import type { Rpc as BlockOverrides } from 'ox/BlockOverrides';
 import * as Hex from 'ox/Hex';
 import type * as RpcTransport from 'ox/RpcTransport';
+import type { Rpc as StateOverrides } from 'ox/StateOverrides';
 import * as TransactionRequest from 'ox/TransactionRequest';
 
 import {
@@ -28,6 +29,7 @@ type SimulationContext = {
   rpc: RpcTransport.Http;
   blockHash: Hex.Hex;
   blockOverrides?: BlockOverrides;
+  stateOverrides?: StateOverrides;
 };
 
 const EMPTY_CONTRACT_RESULT: ContractResult[] = [];
@@ -44,12 +46,15 @@ export async function simulateTransaction({
   transaction,
   rpcUrl,
   nativeAsset,
+  delegationCode,
   onAssetsDiscovered,
   signal,
 }: {
   transaction: SimulationTransaction;
   rpcUrl: string;
   nativeAsset: NativeAsset;
+  /** EIP-7702 designation the wallet will authorize before executing this call. */
+  delegationCode?: Hex.Hex;
   /** Reports asset identities as soon as the discovery execution succeeds. */
   onAssetsDiscovered?: (assets: DiscoveredAssets) => void;
   signal?: AbortSignal;
@@ -66,7 +71,15 @@ export async function simulateTransaction({
       throw new Error('Simulation could not select a parent block');
 
     const blockHash = parent.hash;
-    const block = await executeCalls({ rpc, blockHash }, [call], true);
+    const stateOverrides: StateOverrides | undefined = delegationCode
+      ? { [wallet]: { code: delegationCode } }
+      : undefined;
+
+    const block = await executeCalls(
+      { rpc, blockHash, stateOverrides },
+      [call],
+      true,
+    );
     const [execution] = block.calls;
 
     if (!execution)
@@ -94,6 +107,7 @@ export async function simulateTransaction({
     const context = {
       rpc,
       blockHash,
+      stateOverrides,
       blockOverrides: { time: block.timestamp },
     };
     const effects = await readWalletChanges(
@@ -127,7 +141,7 @@ export async function simulateTransaction({
 // ============ Execution ====================================================== //
 
 async function executeCalls(
-  { rpc, blockHash, blockOverrides }: SimulationContext,
+  { rpc, blockHash, blockOverrides, stateOverrides }: SimulationContext,
   calls: readonly TransactionRequest.Rpc[],
   traceTransfers = false,
 ) {
@@ -135,7 +149,7 @@ async function executeCalls(
     method: 'eth_simulateV1',
     params: [
       {
-        blockStateCalls: [{ calls, blockOverrides }],
+        blockStateCalls: [{ calls, blockOverrides, stateOverrides }],
         traceTransfers,
         validation: false,
       },
