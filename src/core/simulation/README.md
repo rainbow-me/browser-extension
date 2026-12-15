@@ -26,7 +26,7 @@ const result = await simulateTransaction({
 });
 ```
 
-For a batch that authorizes a new EIP-7702 delegation, pass the wallet’s pending delegation indicator as `delegationCode`. The RPC must support account code overrides so the batch executes against that implementation during both discovery and measurement. Omit it when the delegation is already active.
+For a batch that authorizes a new EIP-7702 delegation, pass the wallet’s pending delegation indicator as `senderCode`. The RPC must support account code overrides so the batch executes against that implementation during both discovery and measurement. Omit it when the delegation is already active.
 
 Use the optional `onAssetsDiscovered` callback to fetch metadata while the engine measures wallet effects. It runs after the initial execution succeeds, before token state reads, and reports native movement, token contracts, NFT IDs, and collections. An event can identify a balance or allowance that the transaction leaves unchanged, so a discovered asset need not appear in the final effects.
 

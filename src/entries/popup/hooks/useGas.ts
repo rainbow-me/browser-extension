@@ -3,7 +3,7 @@ import { TransactionRequest } from '@ethersproject/abstract-provider';
 import { CrosschainQuote, Quote, QuoteError } from '@rainbow-me/swaps';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Address, type Hex } from 'viem';
+import { Address } from 'viem';
 
 import { useEstimateGasLimit, useGasData } from '~/core/resources/gas';
 import { isLegacyMeteorologyFeeData } from '~/core/resources/gas/classification';
@@ -19,6 +19,7 @@ import {
   GasFeeParamsBySpeed,
   GasSpeed,
 } from '~/core/types/gas';
+import type { TransactionEnvelope } from '~/core/types/transactions';
 import { gweiToWei, weiToGwei } from '~/core/utils/ethereum';
 import {
   gasFeeParamsChanged,
@@ -369,19 +370,16 @@ export const useTransactionGas = ({
   chainId,
   address,
   defaultSpeed,
-  transactionRequest,
-  delegationCode,
+  envelope,
 }: {
   chainId: ChainId;
   address?: Address;
   defaultSpeed?: GasSpeed;
-  transactionRequest: TransactionRequest;
-  delegationCode?: Hex;
+  envelope: TransactionEnvelope;
 }) => {
   const { data: estimatedGasLimit } = useEstimateGasLimit({
     chainId,
-    transactionRequest: useDebounce(transactionRequest, 500),
-    delegationCode,
+    envelope: useDebounce(envelope, 500),
   });
 
   return useGas({
@@ -389,7 +387,7 @@ export const useTransactionGas = ({
     address,
     defaultSpeed,
     estimatedGasLimit,
-    transactionRequest,
+    transactionRequest: envelope.transaction,
     enabled: true,
   });
 };

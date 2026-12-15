@@ -1,10 +1,9 @@
-import type { TransactionRequest } from '@ethersproject/abstract-provider';
 import { QueryClient, skipToken, useQuery } from '@tanstack/react-query';
-import type { Hex } from 'viem';
 
 import { useCurrentCurrencyStore } from '~/core/state';
 import { useNetworkStore } from '~/core/state/networks/networks';
 import type { ChainId } from '~/core/types/chains';
+import type { TransactionEnvelope } from '~/core/types/transactions';
 import { handleRpcUrl } from '~/core/viem/clientRpc';
 
 import {
@@ -37,26 +36,23 @@ export function useTransactionPreview({
   id,
   address,
   chainId,
-  transaction,
-  delegationCode,
+  envelope,
 }: {
   id: number;
   address: string;
   chainId: ChainId;
-  transaction: TransactionRequest | null;
-  delegationCode?: Hex;
+  envelope: TransactionEnvelope | null;
 }): PreviewResult {
   const currency = useCurrentCurrencyStore((s) => s.currentCurrency);
   const chain = useNetworkStore((s) => s.getActiveRpcForChain(chainId));
   const nativeAsset = useNetworkStore((s) => s.getNativeAsset(chainId));
 
   const request =
-    transaction && chain && address
+    envelope && chain && address
       ? {
           address,
           chainId,
-          transaction,
-          delegationCode,
+          envelope,
           nativeAsset: nativeAsset ?? chain.nativeCurrency,
           rpcUrl: handleRpcUrl(chain),
         }
@@ -70,7 +66,6 @@ export function useTransactionPreview({
         chainId,
         address,
         currency,
-        delegationCode,
         request?.rpcUrl,
       ],
       queryFn: request

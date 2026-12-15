@@ -7,10 +7,6 @@ import { getWalletContext } from '~/analytics/util';
 import config from '~/core/firebase/remoteConfig';
 import { i18n } from '~/core/languages';
 import { useDappMetadata } from '~/core/resources/metadata/dapp';
-import {
-  envelopeToTransactionRequest,
-  getDelegationCode,
-} from '~/core/sendCalls/prepareEnvelope';
 import { useGasStore } from '~/core/state';
 import { useConnectedToHardhatStore } from '~/core/state/currentSettings/connectedToHardhat';
 import { useFeatureFlagLocalOverwriteStore } from '~/core/state/currentSettings/featureFlags';
@@ -99,21 +95,16 @@ export function SendTransaction({
   );
 
   const transaction = getTransactionRequestFromRequest(request);
-  const delegationCode = getDelegationCode(preparedEnvelope);
-  const transactionRequest = useMemo(
-    () =>
-      preparedEnvelope
-        ? envelopeToTransactionRequest(preparedEnvelope, chainId)
-        : transaction,
-    [transaction, preparedEnvelope, chainId],
+  const envelope = useMemo(
+    () => preparedEnvelope ?? (transaction && { transaction }),
+    [preparedEnvelope, transaction],
   );
 
   const preview = useTransactionPreview({
     id: request.id,
     address: selectedWallet,
     chainId,
-    transaction: transactionRequest,
-    delegationCode,
+    envelope,
   });
 
   const isSigningWithDevice = useMemo(() => {
@@ -380,7 +371,7 @@ export function SendTransaction({
           <AccountSigningWith session={activeSession} />
         </Bleed>
         <Separator color="separatorTertiary" />
-        {transactionRequest ? (
+        {envelope ? (
           <TransactionFee
             analyticsEvents={{
               customGasClicked: event.dappPromptSendTransactionCustomGasClicked,
@@ -391,8 +382,7 @@ export function SendTransaction({
             }}
             chainId={chainId}
             address={activeSession?.address}
-            transactionRequest={transactionRequest}
-            delegationCode={delegationCode}
+            envelope={envelope}
             plainTriggerBorder
             feeInfoButton={
               isSendCalls
