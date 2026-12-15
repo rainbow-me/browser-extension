@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { analytics } from '~/analytics';
 import { getWalletContext } from '~/analytics/util';
 import { useAuth } from '~/entries/popup/hooks/useAuth';
+import { RainbowError, logger } from '~/logger';
 
 import { setSentryUser } from '../sentry';
 import { useCurrentAddressStore, useDeviceIdStore } from '../state';
@@ -22,7 +23,16 @@ export const TelemetryIdentifier = () => {
       // allows calling telemetry before currentAddress is available (i.e. onboarding)
       if (walletType || walletAddressHash)
         analytics.setWalletContext({ walletAddressHash, walletType });
-      await useDeviceIdStore.persist.hydrationPromise();
+      try {
+        await useDeviceIdStore.persist.hydrationPromise();
+      } catch (error) {
+        logger.error(
+          new RainbowError('Analytics device ID failed to load', {
+            cause: error,
+          }),
+        );
+        return;
+      }
       analytics.setDeviceId(useDeviceIdStore.getState().deviceId);
       analytics.identify();
     };
