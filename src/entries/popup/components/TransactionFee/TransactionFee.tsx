@@ -2,7 +2,7 @@
 import { TransactionRequest } from '@ethersproject/abstract-provider';
 import { CrosschainQuote, Quote, QuoteError } from '@rainbow-me/swaps';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Address } from 'viem';
+import { Address, type Hex } from 'viem';
 
 import { analytics } from '~/analytics';
 import { EventProperties } from '~/analytics/event';
@@ -287,8 +287,7 @@ type TransactionFeeProps = {
   address?: Address;
   defaultSpeed?: GasSpeed;
   transactionRequest: TransactionRequest;
-  /** Gas units from metadata simulation when RPC estimate is unreliable (e.g. EIP-7702 batch). */
-  simulatedGasLimit?: string;
+  delegationCode?: Hex;
   accentColor?: string;
   plainTriggerBorder?: boolean;
   analyticsEvents?: {
@@ -306,7 +305,7 @@ export function TransactionFee({
   address,
   defaultSpeed,
   transactionRequest,
-  simulatedGasLimit,
+  delegationCode,
   accentColor,
   plainTriggerBorder,
   analyticsEvents,
@@ -330,7 +329,7 @@ export function TransactionFee({
     address,
     defaultSpeed: defaultSpeed || defaultTxSpeed,
     transactionRequest,
-    simulatedGasLimit,
+    delegationCode,
   });
 
   return (

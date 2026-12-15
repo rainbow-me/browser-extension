@@ -25,7 +25,7 @@ export const signingToken = gql`
 export type SigningContractDetailsQuery = {
   contract?: Pick<
     Contract,
-    'name' | 'typeLabel' | 'sourceCodeVerified' | 'created'
+    'name' | 'iconURL' | 'typeLabel' | 'sourceCodeVerified' | 'created'
   > | null;
   contractFunction?: Pick<ContractFunction, 'humanText'> | null;
 };
@@ -39,6 +39,7 @@ export const signingContractDetails = gql`
   ) {
     contract(chainID: $chainID, address: $address) {
       name
+      iconURL
       typeLabel
       sourceCodeVerified
       created

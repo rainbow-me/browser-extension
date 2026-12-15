@@ -1,5 +1,4 @@
 import {
-  type BatchCall,
   executeBatchedTransaction,
   supportsDelegation,
 } from '@rainbow-me/delegation';
@@ -8,11 +7,11 @@ import { type Address } from 'viem';
 import { getDelegationEnabled } from '~/core/resources/delegations/featureStatus';
 import { useGasStore } from '~/core/state';
 import { type NewTransaction } from '~/core/types/transactions';
-import { toHex } from '~/core/utils/hex';
 import { addNewTransaction, getNextNonce } from '~/core/utils/transactions';
 import { getViemClient } from '~/core/viem/clients';
 import { getViemWalletClient } from '~/core/viem/walletClient';
 
+import { getBatchValue, sendCallsParamsToBatchCalls } from './prepareEnvelope';
 import type { SendCallsParams } from './types';
 
 export type ExecuteSendCallsBatchResult =
@@ -32,21 +31,13 @@ export async function executeSendCallsBatch({
 }): Promise<ExecuteSendCallsBatchResult> {
   const chainId = Number(sendParams.chainId);
 
-  const calls: BatchCall[] = sendParams.calls.map((call) => ({
-    to: call.to ?? from,
-    value: toHex(BigInt(call.value ?? '0x0')),
-    data: call.data ?? '0x',
-  }));
+  const calls = sendCallsParamsToBatchCalls(sendParams, from);
 
   if (!calls.length) {
     return { success: false, error: 'No calls to execute' };
   }
 
-  const totalValue = calls.reduce(
-    (sum, c) => sum + BigInt(c.value ?? 0),
-    BigInt(0),
-  );
-
+  const totalValue = getBatchValue(calls);
   const delegationEnabled = getDelegationEnabled();
   const { supported } = await supportsDelegation({ address: from, chainId });
   const walletClient = await getViemWalletClient({ address: from, chainId });

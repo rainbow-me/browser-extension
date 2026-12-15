@@ -1,5 +1,6 @@
 import { TransactionRequest } from '@ethersproject/abstract-provider';
 import { useQuery } from '@tanstack/react-query';
+import { type Hex, isAddress, isHex } from 'viem';
 
 import {
   QueryConfig,
@@ -12,6 +13,7 @@ import { useNetworkStore } from '~/core/state/networks/networks';
 import { ChainId } from '~/core/types/chains';
 import { estimateGas } from '~/core/utils/gas';
 import { getProvider } from '~/core/viem/clientToProvider';
+import { getViemClient } from '~/core/viem/clients';
 
 // ///////////////////////////////////////////////
 // Query Types
@@ -24,29 +26,42 @@ type EstimateGasLimitResponse = {
 type EstimateGasLimitArgs = {
   chainId: ChainId;
   transactionRequest: TransactionRequest;
+  delegationCode?: Hex;
 };
 
 // ///////////////////////////////////////////////
 // Query Key
 
-const estimateGasLimitQueryKey = ({
-  chainId,
-  transactionRequest,
-}: EstimateGasLimitArgs) =>
-  createQueryKey(
-    'estimateGasLimit',
-    { chainId, transactionRequest },
-    { persisterVersion: 1 },
-  );
+const estimateGasLimitQueryKey = (args: EstimateGasLimitArgs) =>
+  createQueryKey('estimateGasLimit', args, { persisterVersion: 1 });
 
 type EstimateGasLimitQueryKey = ReturnType<typeof estimateGasLimitQueryKey>;
 
 // ///////////////////////////////////////////////
 // Query Function
 
+/** EIP-7702 intrinsic cost per authorization, before refunds. */
+const AUTHORIZATION_GAS = 25_000n;
+
 async function estimateGasLimitQueryFunction({
-  queryKey: [{ chainId, transactionRequest }],
+  queryKey: [{ chainId, transactionRequest, delegationCode }],
 }: QueryFunctionArgs<typeof estimateGasLimitQueryKey>) {
+  if (delegationCode) {
+    const { from, data, value } = transactionRequest;
+    if (!from || !isAddress(from, { strict: false }) || !isHex(data))
+      throw new Error('Invalid delegated batch');
+
+    const gas = await getViemClient({ chainId }).estimateGas({
+      account: from,
+      to: from,
+      data,
+      value: BigInt(value?.toString() ?? 0),
+      stateOverride: [{ address: from, code: delegationCode }],
+    });
+
+    return (gas + AUTHORIZATION_GAS).toString();
+  }
+
   const provider = getProvider({ chainId });
   const gasLimit = await estimateGas({
     transactionRequest,
@@ -74,7 +89,7 @@ type EstimateGasLimitResult = QueryFunctionResult<
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function fetchEstimateGasLimit(
-  { chainId, transactionRequest }: EstimateGasLimitArgs,
+  args: EstimateGasLimitArgs,
   config: QueryConfig<
     EstimateGasLimitResult,
     Error,
@@ -83,7 +98,7 @@ async function fetchEstimateGasLimit(
   > = {},
 ) {
   return await queryClient.fetchQuery({
-    queryKey: estimateGasLimitQueryKey({ chainId, transactionRequest }),
+    queryKey: estimateGasLimitQueryKey(args),
     queryFn: estimateGasLimitQueryFunction,
     ...config,
   });
@@ -93,7 +108,7 @@ async function fetchEstimateGasLimit(
 // Query Hook
 
 export function useEstimateGasLimit(
-  { chainId, transactionRequest }: EstimateGasLimitArgs,
+  args: EstimateGasLimitArgs,
   config: QueryConfig<
     EstimateGasLimitResult,
     Error,
@@ -102,7 +117,7 @@ export function useEstimateGasLimit(
   > = {},
 ) {
   return useQuery({
-    queryKey: estimateGasLimitQueryKey({ chainId, transactionRequest }),
+    queryKey: estimateGasLimitQueryKey(args),
     queryFn: estimateGasLimitQueryFunction,
     ...config,
     placeholderData: (previousData) => previousData,

@@ -19,6 +19,7 @@ export type SigningTarget = {
   address: Address;
   type: 'to' | 'contract';
   name?: string;
+  iconUrl?: string;
   method?: string;
   sourceCodeStatus?: VerificationStatus;
   createdAt?: string;
@@ -67,6 +68,7 @@ export function useSigningTarget(
     address: variables.address,
     type: contract ? 'contract' : 'to',
     name: contract?.name,
+    iconUrl: contract?.iconURL,
     method: data?.contractFunction?.humanText || selector,
     sourceCodeStatus: contract ? sourceCodeStatus(contract) : undefined,
     createdAt:
