@@ -1,6 +1,4 @@
-import { TransactionRequest } from '@ethersproject/abstract-provider';
 import { useQuery } from '@tanstack/react-query';
-import { type Hex, isAddress, isHex } from 'viem';
 
 import {
   QueryConfig,
@@ -11,6 +9,7 @@ import {
 } from '~/core/react-query';
 import { useNetworkStore } from '~/core/state/networks/networks';
 import { ChainId } from '~/core/types/chains';
+import type { TransactionEnvelope } from '~/core/types/transactions';
 import { estimateGas } from '~/core/utils/gas';
 import { getProvider } from '~/core/viem/clientToProvider';
 import { getViemClient } from '~/core/viem/clients';
@@ -25,8 +24,7 @@ type EstimateGasLimitResponse = {
 
 type EstimateGasLimitArgs = {
   chainId: ChainId;
-  transactionRequest: TransactionRequest;
-  delegationCode?: Hex;
+  envelope: TransactionEnvelope;
 };
 
 // ///////////////////////////////////////////////
@@ -44,18 +42,17 @@ type EstimateGasLimitQueryKey = ReturnType<typeof estimateGasLimitQueryKey>;
 const AUTHORIZATION_GAS = 25_000n;
 
 async function estimateGasLimitQueryFunction({
-  queryKey: [{ chainId, transactionRequest, delegationCode }],
+  queryKey: [{ chainId, envelope }],
 }: QueryFunctionArgs<typeof estimateGasLimitQueryKey>) {
-  if (delegationCode) {
-    const { from, data, value } = transactionRequest;
-    if (!from || !isAddress(from, { strict: false }) || !isHex(data))
-      throw new Error('Invalid delegated batch');
+  const { transaction: transactionRequest, delegationCode } = envelope;
 
+  if (delegationCode) {
+    const { from, to, data, value } = transactionRequest;
     const gas = await getViemClient({ chainId }).estimateGas({
       account: from,
-      to: from,
+      to,
       data,
-      value: BigInt(value?.toString() ?? 0),
+      value: BigInt(value),
       stateOverride: [{ address: from, code: delegationCode }],
     });
 

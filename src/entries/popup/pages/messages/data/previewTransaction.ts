@@ -1,9 +1,7 @@
-import type { TransactionRequest } from '@ethersproject/abstract-provider';
-import type { Hex } from 'viem';
-
 import type { SupportedCurrencyKey } from '~/core/references/supportedCurrencies';
 import { simulateTransaction } from '~/core/simulation/simulation';
 import type { ChainId } from '~/core/types/chains';
+import type { TransactionEnvelope } from '~/core/types/transactions';
 
 import { getSimulationTransaction } from './requestPayload';
 import {
@@ -17,8 +15,7 @@ import {
 export type TransactionPreviewRequest = {
   address: string;
   chainId: ChainId;
-  transaction: TransactionRequest;
-  delegationCode?: Hex;
+  envelope: TransactionEnvelope;
   nativeAsset: PreviewNativeAsset;
   rpcUrl: string;
 };
@@ -41,7 +38,7 @@ export async function previewTransaction(
 ): Promise<TransactionPreview> {
   const { chainId, nativeAsset, rpcUrl } = request;
   const transaction = getSimulationTransaction(
-    request.transaction,
+    request.envelope.transaction,
     request.address,
     chainId,
   );
@@ -63,7 +60,7 @@ export async function previewTransaction(
   try {
     const result = await simulateTransaction({
       transaction,
-      delegationCode: request.delegationCode,
+      senderCode: request.envelope.delegationCode,
       nativeAsset,
       rpcUrl,
       signal,

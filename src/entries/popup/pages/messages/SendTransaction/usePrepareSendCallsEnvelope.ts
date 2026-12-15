@@ -1,4 +1,3 @@
-import type { Transaction } from '@rainbow-me/delegation';
 import {
   type UseQueryResult,
   skipToken,
@@ -8,7 +7,7 @@ import type { Address } from 'viem';
 
 import { prepareSendCallsEnvelope } from '~/core/sendCalls/prepareEnvelope';
 import type { SendCallsParams } from '~/core/sendCalls/types';
-import { getNextNonce } from '~/core/utils/transactions';
+import type { TransactionEnvelope } from '~/core/types/transactions';
 
 import { signingClient } from '../ui/signingPreviewQueries';
 
@@ -19,24 +18,13 @@ export function usePrepareSendCallsEnvelope(
   requestId: number,
   sendParams: SendCallsParams | null,
   from?: Address,
-): UseQueryResult<Transaction> {
+): UseQueryResult<TransactionEnvelope> {
   return useQuery(
     {
       queryKey: ['prepareSendCallsEnvelope', requestId, from],
       queryFn:
         sendParams?.calls.length && from
-          ? async () => {
-              const provisionalNonce = await getNextNonce({
-                address: from,
-                chainId: Number(sendParams.chainId),
-              });
-
-              return prepareSendCallsEnvelope({
-                sendParams,
-                from,
-                provisionalNonce,
-              });
-            }
+          ? () => prepareSendCallsEnvelope(sendParams, from)
           : skipToken,
     },
     signingClient,

@@ -2,7 +2,7 @@
 import { TransactionRequest } from '@ethersproject/abstract-provider';
 import { CrosschainQuote, Quote, QuoteError } from '@rainbow-me/swaps';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Address, type Hex } from 'viem';
+import { Address } from 'viem';
 
 import { analytics } from '~/analytics';
 import { EventProperties } from '~/analytics/event';
@@ -15,6 +15,7 @@ import {
   GasFeeParamsBySpeed,
   GasSpeed,
 } from '~/core/types/gas';
+import type { TransactionEnvelope } from '~/core/types/transactions';
 import {
   Box,
   Column,
@@ -286,8 +287,6 @@ type TransactionFeeProps = {
   disableShortcuts?: boolean;
   address?: Address;
   defaultSpeed?: GasSpeed;
-  transactionRequest: TransactionRequest;
-  delegationCode?: Hex;
   accentColor?: string;
   plainTriggerBorder?: boolean;
   analyticsEvents?: {
@@ -297,15 +296,18 @@ type TransactionFeeProps = {
   };
   feeLabel?: string;
   feeInfoButton?: { onClick: () => void };
-};
+} & (
+  | { envelope: TransactionEnvelope; transactionRequest?: never }
+  | { transactionRequest: TransactionRequest; envelope?: never }
+);
 
 export function TransactionFee({
   chainId,
   disableShortcuts,
   address,
   defaultSpeed,
+  envelope: preparedEnvelope,
   transactionRequest,
-  delegationCode,
   accentColor,
   plainTriggerBorder,
   analyticsEvents,
@@ -313,6 +315,11 @@ export function TransactionFee({
   feeInfoButton,
 }: TransactionFeeProps) {
   const { defaultTxSpeed } = useDefaultTxSpeed({ chainId });
+  const envelope = useMemo(
+    () => preparedEnvelope ?? { transaction: transactionRequest },
+    [preparedEnvelope, transactionRequest],
+  );
+
   const {
     selectedSpeed,
     setSelectedSpeed,
@@ -328,8 +335,7 @@ export function TransactionFee({
     chainId,
     address,
     defaultSpeed: defaultSpeed || defaultTxSpeed,
-    transactionRequest,
-    delegationCode,
+    envelope,
   });
 
   return (

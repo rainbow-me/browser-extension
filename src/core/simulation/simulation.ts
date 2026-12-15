@@ -46,15 +46,15 @@ export async function simulateTransaction({
   transaction,
   rpcUrl,
   nativeAsset,
-  delegationCode,
+  senderCode,
   onAssetsDiscovered,
   signal,
 }: {
   transaction: SimulationTransaction;
   rpcUrl: string;
   nativeAsset: NativeAsset;
-  /** EIP-7702 designation the wallet will authorize before executing this call. */
-  delegationCode?: Hex.Hex;
+  /** Code to install on the sender for the duration of the simulation. */
+  senderCode?: Hex.Hex;
   /** Reports asset identities as soon as the discovery execution succeeds. */
   onAssetsDiscovered?: (assets: DiscoveredAssets) => void;
   signal?: AbortSignal;
@@ -71,8 +71,8 @@ export async function simulateTransaction({
       throw new Error('Simulation could not select a parent block');
 
     const blockHash = parent.hash;
-    const stateOverrides: StateOverrides | undefined = delegationCode
-      ? { [wallet]: { code: delegationCode } }
+    const stateOverrides: StateOverrides | undefined = senderCode
+      ? { [wallet]: { code: senderCode } }
       : undefined;
 
     const block = await executeCalls(
