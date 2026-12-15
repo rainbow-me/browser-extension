@@ -27,39 +27,19 @@ import {
   useHiddenAssetStore,
 } from '~/core/state/hiddenAssets/hiddenAssets';
 import { usePopupInstanceStore } from '~/core/state/popupInstances';
-import { useSelectedNftStore } from '~/core/state/selectedNft';
 import { useSelectedTokenStore } from '~/core/state/selectedToken';
-import {
-  AddressOrEth,
-  ParsedAsset,
-  ParsedUserAsset,
-} from '~/core/types/assets';
-import { ChainId, chainNameToIdMapping } from '~/core/types/chains';
+import { AddressOrEth, ParsedUserAsset } from '~/core/types/assets';
+import { ChainId } from '~/core/types/chains';
 import {
   TransactionGasParams,
   TransactionLegacyGasParams,
 } from '~/core/types/gas';
-import { UniqueAsset } from '~/core/types/nfts';
 import { NewTransaction, TxHash } from '~/core/types/transactions';
 import { parseUserAssetBalances } from '~/core/utils/assets';
 import { chainIdToUse } from '~/core/utils/chains';
-import {
-  getUniqueAssetImagePreviewURL,
-  getUniqueAssetImageThumbnailURL,
-} from '~/core/utils/nfts';
 import { convertAmountToRawAmount } from '~/core/utils/numbers';
 import { addNewTransaction } from '~/core/utils/transactions';
-import {
-  Box,
-  Button,
-  Column,
-  Columns,
-  Inline,
-  Row,
-  Rows,
-  Symbol,
-  Text,
-} from '~/design-system';
+import { Box, Button, Inline, Row, Rows, Symbol, Text } from '~/design-system';
 import { triggerAlert } from '~/design-system/components/Alert/Alert';
 import { AccentColorProvider } from '~/design-system/components/Box/ColorContext';
 import { RainbowError, logger } from '~/logger';
@@ -76,7 +56,6 @@ import { getWallet, sendTransaction } from '../../handlers/wallet';
 import { useSendAsset } from '../../hooks/send/useSendAsset';
 import { useSendInputs } from '../../hooks/send/useSendInputs';
 import { useSendState } from '../../hooks/send/useSendState';
-import { useSendUniqueAsset } from '../../hooks/send/useSendUniqueAsset';
 import { useSendValidations } from '../../hooks/send/useSendValidations';
 import useKeyboardAnalytics from '../../hooks/useKeyboardAnalytics';
 import { useKeyboardShortcut } from '../../hooks/useKeyboardShortcut';
@@ -86,7 +65,6 @@ import { useTokenListSampling } from '../../hooks/useTokenListSampling';
 import { useWallets } from '../../hooks/useWallets';
 import { ROUTES } from '../../urls';
 import { clickHeaderRight } from '../../utils/clickHeader';
-import { NFTThumbnail } from '../home/NFTs/NFTThumbnail';
 
 import { ContactAction, ContactPrompt } from './ContactPrompt';
 import { NavbarContactButton } from './NavbarContactButton';
@@ -150,15 +128,11 @@ export function Send() {
   );
   useTokenListSampling(unhiddenAssets, 'send');
 
-  const { nft, collections, nftSortMethod, setNftSortMethod, selectNft } =
-    useSendUniqueAsset();
-
   const selectedGas = useGasStore((state) => state.selectedGas);
   const clearCustomGasModified = useGasStore(
     (state) => state.clearCustomGasModified,
   );
 
-  const { selectedNft, setSelectedNft } = useSelectedNftStore();
   const { selectedToken, setSelectedToken } = useSelectedTokenStore();
   const { trackShortcut } = useKeyboardAnalytics();
 
@@ -191,7 +165,7 @@ export function Send() {
     txToAddress,
     value,
     setToAddressOrName,
-  } = useSendState({ assetAmount, rawMaxAssetBalanceAmount, asset, nft });
+  } = useSendState({ assetAmount, rawMaxAssetBalanceAmount, asset });
 
   const {
     buttonLabel,
@@ -202,7 +176,6 @@ export function Send() {
   } = useSendValidations({
     asset,
     assetAmount,
-    nft,
     selectedGas,
     toAddress,
     toAddressOrName,
@@ -210,13 +183,6 @@ export function Send() {
 
   const controls = useAnimationControls();
   const transactionRequestForGas: TransactionRequest = useMemo(() => {
-    if (nft) {
-      return {
-        to: nft.asset_contract.address,
-        from: fromAddress,
-        data,
-      };
-    }
     return {
       to: txToAddress,
       from: fromAddress,
@@ -225,15 +191,7 @@ export function Send() {
       data,
       ...maxAssetBalanceParams,
     };
-  }, [
-    txToAddress,
-    fromAddress,
-    value,
-    chainId,
-    data,
-    maxAssetBalanceParams,
-    nft,
-  ]);
+  }, [txToAddress, fromAddress, value, chainId, data, maxAssetBalanceParams]);
 
   const handleToAddressChange = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => {
@@ -276,28 +234,6 @@ export function Send() {
     chainId,
   );
 
-  const buildNftAssetObject = useCallback((nft: UniqueAsset) => {
-    return {
-      address: (nft.asset_contract.address || '') as AddressOrEth,
-      chainId: chainNameToIdMapping[nft.network],
-      chainName: nft.network,
-      isNativeAsset: false,
-      name: nft.name,
-      symbol: nft.collection.name,
-      uniqueId: `${nft.asset_contract.address || ''}_${
-        chainNameToIdMapping[nft.network]
-      }`,
-      decimals: 0,
-      native: {
-        price: {
-          amount: 0,
-          change: '',
-          display: '$0.00',
-        },
-      },
-    } as ParsedAsset;
-  }, []);
-
   const buildPendingTransaction = useCallback(
     (result: TransactionResponse) => {
       const rawAmount =
@@ -305,25 +241,22 @@ export function Send() {
           ? convertAmountToRawAmount(assetAmount, asset.decimals || 18)
           : '0';
 
-      const changeAsset = nft
-        ? buildNftAssetObject(nft)
-        : asset && assetAmount
-        ? parseUserAssetBalances({
-            asset,
-            balance: rawAmount,
-            currency: currentCurrency,
-          })
-        : asset;
+      const changeAsset =
+        asset && assetAmount
+          ? parseUserAssetBalances({
+              asset,
+              balance: rawAmount,
+              currency: currentCurrency,
+            })
+          : asset;
 
       return {
         changes: [
-          nft
-            ? { direction: 'out', asset: buildNftAssetObject(nft) }
-            : {
-                direction: 'out',
-                asset: changeAsset,
-                value: rawAmount,
-              },
+          {
+            direction: 'out',
+            asset: changeAsset,
+            value: rawAmount,
+          },
         ],
         asset: changeAsset,
         data: result.data,
@@ -349,10 +282,8 @@ export function Send() {
       activeChainId,
       asset,
       assetAmount,
-      buildNftAssetObject,
       currentCurrency,
       fromAddress,
-      nft,
       selectedGas.transactionGasParams,
       txToAddress,
     ],
@@ -398,40 +329,6 @@ export function Send() {
               hardwareWalletVendor: vendor,
             });
           }
-        } else if (nft) {
-          const { type, vendor } = await getWallet(fromAddress);
-          // Change the label while we wait for confirmation
-          if (type === 'HardwareWalletKeychain') {
-            setWaitingForDevice(true);
-          }
-          resetSendValues();
-          const result = await sendTransaction({
-            from: fromAddress,
-            to: nft.asset_contract.address,
-            chainId: activeChainId,
-            data,
-          });
-          if (result && nft) {
-            const transaction: NewTransaction = buildPendingTransaction(result);
-            addNewTransaction({
-              address: fromAddress,
-              chainId: activeChainId,
-              transaction,
-            });
-            callback?.();
-            navigate(ROUTES.HOME, {
-              state: { tab: 'activity' },
-            });
-            analytics.track(event.sendSubmitted, {
-              assetSymbol: nft.collection.name,
-              assetName: nft.name,
-              assetAddress: nft.asset_contract.address,
-              assetAmount: '0',
-              chainId,
-              hardwareWallet: !!vendor,
-              hardwareWalletVendor: vendor,
-            });
-          }
         }
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       } catch (e: any) {
@@ -461,7 +358,6 @@ export function Send() {
       buildPendingTransaction,
       chainId,
       navigate,
-      nft,
     ],
   );
 
@@ -518,13 +414,6 @@ export function Send() {
       selectAsset(selectedToken.address, selectedToken.chainId);
       // clear selected token
       setSelectedToken();
-    } else if (selectedNft) {
-      // clear any saved token amounts
-      setIndependentAmount('');
-      // navigating from nft details
-      selectNft(selectedNft);
-      // clear selected nft
-      setSelectedNft();
     } else if (sendTokenAddressAndChain) {
       selectAsset(
         sendTokenAddressAndChain.address,
@@ -610,8 +499,7 @@ export function Send() {
     },
   });
 
-  const assetAccentColor =
-    nft?.predominantColor || asset?.colors?.primary || asset?.colors?.fallback;
+  const assetAccentColor = asset?.colors?.primary || asset?.colors?.fallback;
 
   return (
     <>
@@ -640,7 +528,6 @@ export function Send() {
               onSend={handleSend}
               toAddress={toAddress}
               asset={asset}
-              nft={nft}
               primaryAmountDisplay={independentAmountDisplay.display}
               secondaryAmountDisplay={dependentAmountDisplay.display}
               onSaveContactAction={setSaveContactAction}
@@ -714,11 +601,6 @@ export function Send() {
                     setSortMethod={setSortMethod}
                     sortMethod={sortMethod}
                     ref={sendTokenInputRef}
-                    nft={nft}
-                    collections={collections}
-                    nftSortMethod={nftSortMethod}
-                    setNftSortMethod={setNftSortMethod}
-                    selectNft={selectNft}
                   />
                   {asset ? (
                     <ValueInput
@@ -740,26 +622,8 @@ export function Send() {
             </Row>
           </Rows>
 
-          {nft && (
-            <Row>
-              <Box paddingBottom="14px">
-                <Columns alignHorizontal="center">
-                  <Column width="content">
-                    <NFTThumbnail
-                      size={232}
-                      imageSrc={getUniqueAssetImageThumbnailURL(nft)}
-                      placeholderSrc={getUniqueAssetImagePreviewURL(nft)}
-                      borderRadius="16px"
-                      index={0}
-                    />
-                  </Column>
-                </Columns>
-              </Box>
-            </Row>
-          )}
-
           <Row height="content">
-            {isValidToAddress && (!!asset || !!nft) ? (
+            {isValidToAddress && !!asset ? (
               <AccentColorProvider color={assetAccentColor}>
                 <Box paddingHorizontal="8px">
                   <Rows space="20px">

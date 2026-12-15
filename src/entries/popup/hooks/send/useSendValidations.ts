@@ -7,9 +7,8 @@ import { selectUserAssetsDictByChain } from '~/core/resources/_selectors/assets'
 import { useUserAssets } from '~/core/resources/assets';
 import { useCurrentAddressStore, useCurrentCurrencyStore } from '~/core/state';
 import { ParsedUserAsset } from '~/core/types/assets';
-import { ChainId, chainNameToIdMapping } from '~/core/types/chains';
+import { ChainId } from '~/core/types/chains';
 import { GasFeeLegacyParams, GasFeeParams } from '~/core/types/gas';
-import { UniqueAsset } from '~/core/types/nfts';
 import { getChain } from '~/core/utils/chains';
 import { toWei } from '~/core/utils/ethereum';
 import {
@@ -24,14 +23,12 @@ import { useUserNativeAsset } from '../useUserNativeAsset';
 export const useSendValidations = ({
   asset,
   assetAmount,
-  nft,
   selectedGas,
   toAddress,
   toAddressOrName,
 }: {
   asset?: ParsedUserAsset | null;
   assetAmount?: string;
-  nft?: UniqueAsset;
   selectedGas?: GasFeeParams | GasFeeLegacyParams;
   toAddress?: Address;
   toAddressOrName?: string;
@@ -39,8 +36,6 @@ export const useSendValidations = ({
   const getNativeAssetChainId = () => {
     if (asset) {
       return asset?.chainId || ChainId.mainnet;
-    } else if (nft && nft.network) {
-      return chainNameToIdMapping[nft.network];
     }
     return ChainId.mainnet;
   };
@@ -53,9 +48,6 @@ export const useSendValidations = ({
     useState(false);
 
   const enoughAssetBalance = useMemo(() => {
-    if (nft) {
-      return true;
-    }
     if (assetAmount) {
       if (!asset?.isNativeAsset) {
         return lessOrEqualThan(
@@ -77,7 +69,6 @@ export const useSendValidations = ({
     asset?.decimals,
     asset?.isNativeAsset,
     assetAmount,
-    nft,
   ]);
 
   const enoughNativeAssetForGas = useMemo(() => {
@@ -140,10 +131,10 @@ export const useSendValidations = ({
     if (!isValidToAddress && toAddressOrName !== '')
       return i18n.t('send.button_label.enter_valid_address');
 
-    if (!toAddress && !assetAmount && !nft) {
+    if (!toAddress && !assetAmount) {
       return i18n.t('send.button_label.enter_address_and_amount');
     }
-    if (!assetAmount && !nft) {
+    if (!assetAmount) {
       return i18n.t('send.button_label.enter_amount');
     }
     if (toAddressOrName === '') {
@@ -166,7 +157,6 @@ export const useSendValidations = ({
     enoughAssetBalance,
     enoughNativeAssetForGas,
     isValidToAddress,
-    nft,
     toAddress,
     toAddressOrName,
   ]);
@@ -176,7 +166,7 @@ export const useSendValidations = ({
       selectedGas?.gasFee?.amount &&
       isValidToAddress &&
       toAddressOrName !== '' &&
-      (assetAmount || !!nft) &&
+      assetAmount &&
       enoughAssetBalance &&
       enoughNativeAssetForGas,
     [
@@ -184,7 +174,6 @@ export const useSendValidations = ({
       enoughAssetBalance,
       enoughNativeAssetForGas,
       isValidToAddress,
-      nft,
       selectedGas?.gasFee?.amount,
       toAddressOrName,
     ],

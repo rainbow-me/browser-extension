@@ -32,7 +32,6 @@ export interface RainbowConfig extends Record<string, any> {
   rnbw_rewards_enabled: boolean;
   defi_positions_enabled: boolean;
   degen_mode_enabled: boolean;
-  nfts_enabled: boolean;
   approvals_enabled: boolean;
   atomic_swaps_enabled: boolean;
   delegation_enabled: boolean;
@@ -62,7 +61,6 @@ const DEFAULT_CONFIG = {
   hw_wallets_enabled: true,
   custom_rpc_enabled: true,
   rnbw_rewards_enabled: false,
-  nfts_enabled: false,
   defi_positions_enabled: false,
   degen_mode_enabled: true,
   approvals_enabled: false,
@@ -174,7 +172,6 @@ export const init = async () => {
             key === 'BX_rnbw_rewards_enabled' ||
             key === 'BX_defi_positions_enabled' ||
             key === 'BX_degen_mode_enabled' ||
-            key === 'BX_nfts_enabled' ||
             key === 'BX_approvals_enabled' ||
             key === 'BX_atomic_swaps_enabled' ||
             key === 'BX_delegation_enabled' ||

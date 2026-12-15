@@ -17,12 +17,18 @@ export const useTabNavigation = createBaseStore<TabNavigationState>(
   }),
   createExtensionStoreOptions({
     storageKey: 'tabNavigation',
-    version: 1,
+    version: 2,
     migrate(persistedState, version) {
       if (version === 0) {
         return {}; // Use defaults, points was replaced with rewards
       }
-      return persistedState as TabNavigationState;
+      // Older versions could reopen on the retired NFT tab.
+      const state = persistedState as { selectedTab: Tab | 'nfts' };
+      return {
+        ...state,
+        selectedTab:
+          state.selectedTab === 'nfts' ? 'tokens' : state.selectedTab,
+      };
     },
   }),
 );
