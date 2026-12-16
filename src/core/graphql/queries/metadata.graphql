@@ -204,58 +204,6 @@ query simulateTransactions(
   }
 }
 
-query simulateMessage(
-  $chainId: Int!
-  $address: String!
-  $message: Message!
-  $domain: String
-  $currency: String
-) {
-  simulateMessage(
-    chainID: $chainId
-    address: $address
-    message: $message
-    domain: $domain
-    currency: $currency
-  ) {
-    scanning {
-      result
-      description
-    }
-    simulation {
-      in {
-        ...change
-      }
-      out {
-        ...change
-      }
-      approvals {
-        asset {
-          ...asset
-        }
-        spender {
-          ...target
-        }
-        quantityAllowed
-        quantityAtRisk
-        expiration
-      }
-      meta {
-        transferTo {
-          ...target
-        }
-        to {
-          ...target
-        }
-      }
-    }
-    error {
-      message
-      type
-    }
-  }
-}
-
 query externalToken($address: String!, $chainId: Int!, $currency: String) {
   token(address: $address, chainID: $chainId, currency: $currency) {
     decimals

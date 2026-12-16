@@ -15,6 +15,7 @@ import {
   GasFeeParamsBySpeed,
   GasSpeed,
 } from '~/core/types/gas';
+import type { TransactionEnvelope } from '~/core/types/transactions';
 import {
   Box,
   Column,
@@ -286,9 +287,6 @@ type TransactionFeeProps = {
   disableShortcuts?: boolean;
   address?: Address;
   defaultSpeed?: GasSpeed;
-  transactionRequest: TransactionRequest;
-  /** Gas units from metadata simulation when RPC estimate is unreliable (e.g. EIP-7702 batch). */
-  simulatedGasLimit?: string;
   accentColor?: string;
   plainTriggerBorder?: boolean;
   analyticsEvents?: {
@@ -298,15 +296,18 @@ type TransactionFeeProps = {
   };
   feeLabel?: string;
   feeInfoButton?: { onClick: () => void };
-};
+} & (
+  | { envelope: TransactionEnvelope; transactionRequest?: never }
+  | { transactionRequest: TransactionRequest; envelope?: never }
+);
 
 export function TransactionFee({
   chainId,
   disableShortcuts,
   address,
   defaultSpeed,
+  envelope: preparedEnvelope,
   transactionRequest,
-  simulatedGasLimit,
   accentColor,
   plainTriggerBorder,
   analyticsEvents,
@@ -314,6 +315,11 @@ export function TransactionFee({
   feeInfoButton,
 }: TransactionFeeProps) {
   const { defaultTxSpeed } = useDefaultTxSpeed({ chainId });
+  const envelope = useMemo(
+    () => preparedEnvelope ?? { transaction: transactionRequest },
+    [preparedEnvelope, transactionRequest],
+  );
+
   const {
     selectedSpeed,
     setSelectedSpeed,
@@ -329,8 +335,7 @@ export function TransactionFee({
     chainId,
     address,
     defaultSpeed: defaultSpeed || defaultTxSpeed,
-    transactionRequest,
-    simulatedGasLimit,
+    envelope,
   });
 
   return (

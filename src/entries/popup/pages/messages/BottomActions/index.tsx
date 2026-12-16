@@ -34,6 +34,7 @@ import useKeyboardAnalytics from '~/entries/popup/hooks/useKeyboardAnalytics';
 import { useKeyboardShortcut } from '~/entries/popup/hooks/useKeyboardShortcut';
 import { useWalletInfo } from '~/entries/popup/hooks/useWalletInfo';
 import {
+  getActiveModal,
   getInputIsFocused,
   radixIsActive,
   switchNetworkMenuIsActive,
@@ -340,14 +341,20 @@ export const WalletBalance = ({ appHost }: { appHost: string }) => {
   );
 };
 
+function requestShortcutDisabled(): boolean {
+  return !!getActiveModal() || radixIsActive();
+}
+
 const getAcceptRequestButtonStyles = ({
   waitingForDevice,
   dappStatus,
+  reverted,
   disabled,
 }: {
   waitingForDevice?: boolean;
   disabled?: boolean;
   dappStatus?: DAppStatus;
+  reverted?: boolean;
 }) => {
   if (waitingForDevice)
     return {
@@ -357,7 +364,7 @@ const getAcceptRequestButtonStyles = ({
       textColor: 'label',
     } as const;
 
-  if (dappStatus === DAppStatus.Scam)
+  if (reverted || dappStatus === DAppStatus.Scam)
     return {
       variant: disabled ? 'disabled' : 'tinted',
       color: 'red',
@@ -377,6 +384,7 @@ export const AcceptRequestButton = ({
   waitingForDevice,
   loading = false,
   dappStatus,
+  reverted,
 }: {
   disabled?: boolean;
   onClick: () => void;
@@ -384,10 +392,12 @@ export const AcceptRequestButton = ({
   waitingForDevice?: boolean;
   loading?: boolean;
   dappStatus?: DAppStatus;
+  reverted?: boolean;
 }) => {
   const { textColor, ...buttonStyleProps } = getAcceptRequestButtonStyles({
     waitingForDevice,
     dappStatus,
+    reverted,
     disabled,
   });
   const isScamDapp = dappStatus === DAppStatus.Scam;
@@ -402,8 +412,12 @@ export const AcceptRequestButton = ({
       tabIndex={0}
       paddingHorizontal={waitingForDevice ? '16px' : '24px'}
       shortcut={
-        !disabled && !waitingForDevice && !isScamDapp
-          ? { ...shortcuts.transaction_request.ACCEPT, type: 'request.accept' }
+        !disabled && !waitingForDevice && !isScamDapp && !reverted
+          ? {
+              ...shortcuts.transaction_request.ACCEPT,
+              disabled: requestShortcutDisabled,
+              type: 'request.accept',
+            }
           : undefined
       }
       // eslint-disable-next-line react/jsx-props-no-spreading
@@ -447,7 +461,7 @@ export const RejectRequestButton = ({
       tabIndex={0}
       shortcut={{
         ...shortcuts.transaction_request.CANCEL,
-        disabled: radixIsActive,
+        disabled: requestShortcutDisabled,
         type: 'request.cancel',
         hideHint: !isScamDapp,
       }}
