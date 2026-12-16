@@ -20,7 +20,8 @@ async function loadOrCreateDeviceId(): Promise<string> {
 
   const deviceId = uuid4();
   await chrome.storage.local.set({
-    [STORAGE_KEY]: { state: { deviceId }, version: 0 },
+    // Keep the serialized format also read by Copy App UUID.
+    [STORAGE_KEY]: JSON.stringify({ state: { deviceId }, version: 0 }),
   });
   return deviceId;
 }

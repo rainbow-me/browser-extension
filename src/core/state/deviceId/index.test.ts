@@ -49,10 +49,9 @@ test('saves one ID for concurrent callers, waits for the write, and reuses it af
   const deviceId = await first;
   expect(deviceId).toMatch(/^[a-f0-9]{32}$/);
   expect(await second).toBe(deviceId);
-  expect((await chrome.storage.local.get(STORAGE_KEY))[STORAGE_KEY]).toEqual({
-    state: { deviceId },
-    version: 0,
-  });
+  expect((await chrome.storage.local.get(STORAGE_KEY))[STORAGE_KEY]).toBe(
+    JSON.stringify({ state: { deviceId }, version: 0 }),
+  );
 
   vi.resetModules();
   const restarted = await import('.');
@@ -84,10 +83,9 @@ test('does not return an unsaved ID when writing fails, and allows a later retry
     (await chrome.storage.local.get(STORAGE_KEY))[STORAGE_KEY],
   ).toBeUndefined();
   const deviceId = await getOrCreateDeviceId();
-  expect((await chrome.storage.local.get(STORAGE_KEY))[STORAGE_KEY]).toEqual({
-    state: { deviceId },
-    version: 0,
-  });
+  expect((await chrome.storage.local.get(STORAGE_KEY))[STORAGE_KEY]).toBe(
+    JSON.stringify({ state: { deviceId }, version: 0 }),
+  );
 });
 
 test.each(['invalid JSON', { state: { deviceId: '' }, version: 0 }])(
