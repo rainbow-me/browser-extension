@@ -4,8 +4,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { TelemetryIdentifier } from '.';
 
 const mocks = vi.hoisted(() => ({
-  hydrate: vi.fn<() => Promise<void>>(),
+  getDeviceId: vi.fn<() => Promise<string>>(),
   setDeviceId: vi.fn(),
+  setSentryUser: vi.fn(),
   identify: vi.fn(),
   error: vi.fn(),
 }));
@@ -23,13 +24,12 @@ vi.mock('~/analytics/util', () => ({
 vi.mock('~/entries/popup/hooks/useAuth', () => ({
   useAuth: () => ({ status: 'READY' }),
 }));
-vi.mock('../sentry', () => ({ setSentryUser: vi.fn() }));
+vi.mock('../sentry', () => ({ setSentryUser: mocks.setSentryUser }));
+vi.mock('~/entries/popup/handlers/background', () => ({
+  popupClient: { telemetry: { getDeviceId: mocks.getDeviceId } },
+}));
 vi.mock('../state', () => ({
   useCurrentAddressStore: () => ({ currentAddress: '' }),
-  useDeviceIdStore: Object.assign(() => ({ deviceId: 'temporary-device' }), {
-    persist: { hydrationPromise: mocks.hydrate },
-    getState: () => ({ deviceId: 'persisted-device' }),
-  }),
 }));
 vi.mock('~/logger', () => ({
   logger: { error: mocks.error },
@@ -39,38 +39,59 @@ vi.mock('~/logger', () => ({
 beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
 
-test('identifies with the persisted device ID only after hydration', async () => {
-  let hydrate!: () => void;
-  mocks.hydrate.mockReturnValue(
-    new Promise<void>((resolve) => {
-      hydrate = resolve;
+test('identifies analytics and Sentry only after the background returns the saved ID', async () => {
+  let resolveId!: (id: string) => void;
+  mocks.getDeviceId.mockReturnValue(
+    new Promise<string>((resolve) => {
+      resolveId = resolve;
     }),
   );
   renderHook(TelemetryIdentifier);
 
-  await waitFor(() => expect(mocks.hydrate).toHaveBeenCalledOnce());
+  await waitFor(() => expect(mocks.getDeviceId).toHaveBeenCalledOnce());
+  expect(mocks.setSentryUser).not.toHaveBeenCalled();
   expect(mocks.setDeviceId).not.toHaveBeenCalled();
   expect(mocks.identify).not.toHaveBeenCalled();
 
-  await act(async () => hydrate());
+  await act(async () => resolveId('persisted-device'));
 
+  expect(mocks.setSentryUser).toHaveBeenCalledWith(
+    expect.objectContaining({ deviceId: 'persisted-device' }),
+  );
   expect(mocks.setDeviceId).toHaveBeenCalledWith('persisted-device');
   expect(mocks.identify).toHaveBeenCalledOnce();
 });
 
-test('handles failed device ID hydration without identifying a temporary ID', async () => {
+test('handles failed device ID lookup without identifying a temporary ID', async () => {
   const error = new Error('Storage unavailable');
-  mocks.hydrate.mockRejectedValue(error);
+  mocks.getDeviceId.mockRejectedValue(error);
   renderHook(TelemetryIdentifier);
 
   await waitFor(() =>
     expect(mocks.error).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: 'Analytics device ID failed to load',
+        message: 'Telemetry identification failed',
         cause: error,
       }),
     ),
   );
+  expect(mocks.setSentryUser).not.toHaveBeenCalled();
+  expect(mocks.setDeviceId).not.toHaveBeenCalled();
+  expect(mocks.identify).not.toHaveBeenCalled();
+});
+
+test('does not identify after the popup unmounts while waiting for the saved ID', async () => {
+  let resolveId!: (id: string) => void;
+  mocks.getDeviceId.mockReturnValue(
+    new Promise<string>((resolve) => {
+      resolveId = resolve;
+    }),
+  );
+  const { unmount } = renderHook(TelemetryIdentifier);
+  unmount();
+  await act(async () => resolveId('persisted-device'));
+
+  expect(mocks.setSentryUser).not.toHaveBeenCalled();
   expect(mocks.setDeviceId).not.toHaveBeenCalled();
   expect(mocks.identify).not.toHaveBeenCalled();
 });

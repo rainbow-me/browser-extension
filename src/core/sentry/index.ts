@@ -272,9 +272,16 @@ export function initializeSentry(entrypoint: 'popup' | 'background') {
         void (
           // not blocking
           import('../state/deviceId') // only import in background thread
-            .then((m) => m.useDeviceIdStore.getState().deviceId)
+            .then((m) => m.getOrCreateDeviceId())
             .then((deviceId) => {
               setSentryUser({ deviceId });
+            })
+            .catch((error) => {
+              logger.error(
+                new RainbowError('Telemetry device ID failed to load', {
+                  cause: error,
+                }),
+              );
             })
         );
 

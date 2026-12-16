@@ -2,6 +2,8 @@ import { os } from '@orpc/server';
 import * as Sentry from '@sentry/browser';
 import z from 'zod';
 
+import { getOrCreateDeviceId } from '~/core/state/deviceId';
+
 // Schema for telemetry breadcrumb input
 const TelemetryBreadcrumbSchema = z.object({
   from: z.string(),
@@ -28,4 +30,5 @@ const addRouterBreadcrumbHandler = os
 
 export const telemetryRouter = {
   addRouterBreadcrumb: addRouterBreadcrumbHandler,
+  getDeviceId: os.output(z.string().min(1)).handler(getOrCreateDeviceId),
 };
