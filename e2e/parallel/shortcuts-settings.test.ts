@@ -23,6 +23,7 @@ import {
   importWalletFlowUsingKeyboardNavigation,
   initDriverWithOptions,
   isElementFoundByText,
+  navigateToElementWithTestId,
   takeScreenshotOnFailure,
   toggleStatus,
   typeOnTextInput,
@@ -259,11 +260,12 @@ describe.runIf(browser !== 'firefox')(
       });
       await executePerformShortcut({ driver, key: 'TAB' });
       await executePerformShortcut({ driver, key: 'ENTER' });
+
+      await findElementByTestId({ id: 'change-password-button', driver });
     });
 
     it('should be able to navigate to auto-lock options', async () => {
-      await executePerformShortcut({ driver, key: 'TAB', timesToPress: 6 });
-      await executePerformShortcut({ driver, key: 'ENTER' });
+      await navigateToElementWithTestId({ driver, testId: 'auto-lock-option' });
       await checkExtensionURL(driver, 'autolock');
     });
 

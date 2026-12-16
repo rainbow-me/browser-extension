@@ -11,20 +11,18 @@ import {
 
 import {
   checkWalletName,
-  delayTime,
+  connectToTestDapp,
   findElementByTestId,
   findElementByTestIdAndClick,
   findElementByText,
-  getAllWindowHandles,
   getExtensionIdByName,
   getRootUrl,
-  getWindowHandle,
   goToPopup,
   importWalletFlow,
   initDriverWithOptions,
   takeScreenshotOnFailure,
-  waitAndClick,
 } from '../../helpers';
+import { SCAM_DAPP_URL } from '../../mockFetch';
 import { TEST_VARIABLES } from '../../walletVariables';
 
 let rootURL = getRootUrl();
@@ -78,44 +76,18 @@ describe('App interactions flow', () => {
     });
   });
 
-  it('should be able to navigate to the malicious app and click connect', async () => {
-    await delayTime('long');
-    await driver.get('https://test-dap-welps.vercel.app/');
-    const dappHandler = await getWindowHandle({ driver });
+  it('warns when a dapp marked as a scam requests a connection', async () => {
+    await connectToTestDapp(driver, SCAM_DAPP_URL);
 
-    const button = await findElementByTestId({
-      id: 'rk-connect-button',
-      driver,
-    });
-    expect(button).toBeTruthy();
-    await waitAndClick(button, driver);
-
-    await delayTime('long');
-
-    await findElementByTestIdAndClick({
-      id: 'rk-wallet-option-rainbow',
-      driver,
-    });
-    await delayTime('long');
-
-    const { popupHandler } = await getAllWindowHandles({ driver, dappHandler });
-    await driver.switchTo().window(popupHandler);
-  });
-
-  it('should be able to navigate to switch to BX and see malicious app warning', async () => {
-    await delayTime('long');
-    const dappWarning = await findElementByTestId({
+    const warning = await findElementByTestId({
       id: 'malicious-request-warning',
       driver,
     });
-    const warningText = await dappWarning.getText();
+    const text = await warning.getText();
 
-    const warningText1 = 'This app is likely malicious';
-    const warningText2 =
-      'Signing messages or transactions from this app could result in losing your assets';
-
-    expect(dappWarning).toBeTruthy();
-    expect(warningText).toContain(warningText1);
-    expect(warningText).toContain(warningText2);
+    expect(text).toContain('This app is likely malicious');
+    expect(text).toContain(
+      'Signing messages or transactions from this app could result in losing your assets',
+    );
   });
 });
