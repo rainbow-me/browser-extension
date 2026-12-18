@@ -132,6 +132,65 @@ describe('direct PostHog analytics', () => {
     expect(mocks.capture).toHaveBeenCalledTimes(1);
   });
 
+  test.each([false, true])(
+    'resolves startup wallet metadata without replacing known context: %s',
+    async (hasWalletContext) => {
+      const { analytics } = await import('.');
+      const originalWallet = {
+        walletAddressHash: 'original-wallet',
+        walletType: 'watched' as const,
+      };
+      const resolvedWallet = {
+        walletAddressHash: 'resolved-wallet',
+        walletType: 'owned' as const,
+      };
+      if (hasWalletContext) analytics.setWalletContext(originalWallet);
+      analytics.track(analytics.event.popupOpened);
+      analytics.screen('home', { source: 'startup' });
+      analytics.identify({ ownedAccounts: 2 });
+      expect(mocks.capture).not.toHaveBeenCalled();
+
+      analytics.setWalletContext(resolvedWallet);
+      analytics.setDeviceId('persisted-device');
+      const expectedWallet = hasWalletContext ? originalWallet : resolvedWallet;
+      expect(mocks.capture).toHaveBeenCalledWith(
+        'popup.opened',
+        expect.objectContaining(expectedWallet),
+      );
+      expect(mocks.capture).toHaveBeenCalledWith(
+        '$screen',
+        expect.objectContaining({
+          ...expectedWallet,
+          $screen_name: 'home',
+          source: 'startup',
+        }),
+      );
+      expect(mocks.identify).toHaveBeenCalledWith(
+        'persisted-device',
+        expect.objectContaining({ ...expectedWallet, ownedAccounts: 2 }),
+      );
+    },
+  );
+
+  test('preserves explicit wallet overrides when startup events flush', async () => {
+    const { analytics } = await import('.');
+    const walletContext = {
+      walletAddressHash: 'explicit-wallet',
+      walletType: 'hardware' as const,
+    };
+    analytics.track(analytics.event.popupOpened, undefined, walletContext);
+    analytics.screen('send', { source: 'startup' }, walletContext);
+    analytics.setWalletContext({
+      walletAddressHash: 'resolved-wallet',
+      walletType: 'owned',
+    });
+    analytics.setDeviceId('persisted-device');
+    expect(mocks.capture).toHaveBeenCalledTimes(2);
+    for (const [, properties] of mocks.capture.mock.calls) {
+      expect(properties).toEqual(expect.objectContaining(walletContext));
+    }
+  });
+
   test('preserves screen names, event properties, and explicit wallet context', async () => {
     const { analytics } = await import('.');
     analytics.setDeviceId('device');

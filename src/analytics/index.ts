@@ -75,10 +75,17 @@ export class Analytics {
    * wallet address as a property, if available.
    */
   identify(userProperties?: UserProperties) {
-    const metadata = this.getDefaultMetadata();
-    const traits = { ...metadata, ...userProperties };
+    const metadata =
+      this.walletAddressHash || this.walletType
+        ? this.getDefaultMetadata()
+        : undefined;
+    const traits = { ...userProperties };
     this.enqueue(() => {
-      if (this.deviceId) this.client?.identify(this.deviceId, traits);
+      if (this.deviceId)
+        this.client?.identify(this.deviceId, {
+          ...(metadata ?? this.getDefaultMetadata()),
+          ...traits,
+        });
     });
   }
 
@@ -90,11 +97,18 @@ export class Analytics {
     params?: Record<string, string>,
     walletContext?: WalletContext,
   ) {
-    const metadata = this.getDefaultMetadata();
-    const properties = { ...metadata, ...walletContext, ...params };
+    const metadata =
+      this.walletAddressHash || this.walletType
+        ? this.getDefaultMetadata()
+        : undefined;
+    const properties = { ...walletContext, ...params };
     this.enqueue(
       () =>
-        this.client?.capture('$screen', { ...properties, $screen_name: name }),
+        this.client?.capture('$screen', {
+          ...(metadata ?? this.getDefaultMetadata()),
+          ...properties,
+          $screen_name: name,
+        }),
     );
   }
 
@@ -108,9 +122,19 @@ export class Analytics {
     params?: EventProperties[T],
     walletContext?: WalletContext,
   ) {
-    const metadata = this.getDefaultMetadata();
-    const properties = { ...metadata, ...walletContext, ...params };
-    this.enqueue(() => this.client?.capture(event, properties));
+    // Keep known event-time context; resolve missing startup context on flush.
+    const metadata =
+      this.walletAddressHash || this.walletType
+        ? this.getDefaultMetadata()
+        : undefined;
+    const properties = { ...walletContext, ...params };
+    this.enqueue(
+      () =>
+        this.client?.capture(event, {
+          ...(metadata ?? this.getDefaultMetadata()),
+          ...properties,
+        }),
+    );
   }
 
   /**
