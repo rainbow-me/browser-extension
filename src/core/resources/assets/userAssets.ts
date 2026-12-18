@@ -135,22 +135,14 @@ async function userAssetsQueryFunction({
       forcedTokens: forcedTokensParam,
       timeout: USER_ASSETS_TIMEOUT_DURATION,
     });
-    const normalizedAssets = convertPlatformResultToLegacy(platformResult);
-    const chainIdsInResponse = getChainIdsFromAssets(normalizedAssets);
+    const assets = convertPlatformResultToLegacy(platformResult);
 
-    if (normalizedAssets.length && chainIdsInResponse.length) {
-      const parsedAssetsDict = await parseUserAssets({
-        address,
-        assets: normalizedAssets,
-        chainIds: chainIdsInResponse,
-        currency,
-      });
-
-      return parsedAssetsDict;
-    }
-
-    // Return empty object to indicate success with no assets
-    return {} as ParsedAssetsDictByChain;
+    return await parseUserAssets({
+      address,
+      assets,
+      chainIds: getChainIdsFromAssets(assets),
+      currency,
+    });
   } catch (e) {
     // Abort errors are expected and should not be logged or thrown
     if (e instanceof Error && e.name === 'AbortError') {
