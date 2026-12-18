@@ -2,34 +2,48 @@ import { useEffect } from 'react';
 
 import { analytics } from '~/analytics';
 import { getWalletContext } from '~/analytics/util';
+import { popupClient } from '~/entries/popup/handlers/background';
 import { useAuth } from '~/entries/popup/hooks/useAuth';
+import { RainbowError, logger } from '~/logger';
 
 import { setSentryUser } from '../sentry';
-import { useCurrentAddressStore, useDeviceIdStore } from '../state';
+import { useCurrentAddressStore } from '../state';
 
 export const TelemetryIdentifier = () => {
   const { status: authStatus } = useAuth();
-  const { deviceId } = useDeviceIdStore();
   const { currentAddress } = useCurrentAddressStore();
 
   // update telemetry wallet each time selected wallet changes
   useEffect(() => {
+    if (authStatus === null) return;
+    let cancelled = false;
     // update wallet context and trigger identify
     const identify = async () => {
-      const { walletType, walletAddressHash } =
-        await getWalletContext(currentAddress);
-      setSentryUser({ deviceId, walletAddressHash, walletType });
-      // allows calling telemetry before currentAddress is available (i.e. onboarding)
-      if (walletType || walletAddressHash)
-        analytics.setWalletContext({ walletAddressHash, walletType });
-      analytics.setDeviceId(deviceId);
-      analytics.identify();
+      try {
+        const deviceId = await popupClient.telemetry.getDeviceId();
+        const { walletType, walletAddressHash } =
+          await getWalletContext(currentAddress);
+        if (cancelled) return;
+        setSentryUser({ deviceId, walletAddressHash, walletType });
+        // allows calling telemetry before currentAddress is available (i.e. onboarding)
+        if (walletType || walletAddressHash)
+          analytics.setWalletContext({ walletAddressHash, walletType });
+        analytics.setDeviceId(deviceId);
+        analytics.identify();
+      } catch (error) {
+        logger.error(
+          new RainbowError('Telemetry identification failed', {
+            cause: error,
+          }),
+        );
+      }
     };
 
-    if (authStatus === null) return; // wait for auth state to settle
-    else if (authStatus === 'READY') identify(); // assign full wallet context
-    else identify(); // assign partial wallet context immediately if available
-  }, [deviceId, currentAddress, authStatus]);
+    void identify();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentAddress, authStatus]);
 
   return null;
 };
