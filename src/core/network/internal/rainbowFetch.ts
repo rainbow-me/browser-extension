@@ -33,35 +33,39 @@ export async function rainbowFetch<TData>(
   const requestBody =
     body && typeof body === 'object' ? JSON.stringify(opts.body) : opts.body;
 
-  const response = await fetch(`${url}${createParams(params)}`, {
-    ...otherOpts,
-    body: requestBody,
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      ...headers,
-    },
-    signal: controller.signal,
-  });
-
-  clearTimeout(id);
-
-  const responseBody = (await getBody(response)) as TData;
-
-  if (response.ok) {
-    const { headers, status } = response;
-    return { data: responseBody, headers, status };
-  } else {
-    const errorResponseBody =
-      typeof responseBody === 'string' ? { error: responseBody } : responseBody;
-
-    const error = generateError({
-      requestBody: body,
-      response,
-      responseBody: errorResponseBody,
+  try {
+    const response = await fetch(`${url}${createParams(params)}`, {
+      ...otherOpts,
+      body: requestBody,
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...headers,
+      },
+      signal: controller.signal,
     });
 
-    throw error;
+    const responseBody = (await getBody(response)) as TData;
+
+    if (response.ok) {
+      const { headers, status } = response;
+      return { data: responseBody, headers, status };
+    } else {
+      const errorResponseBody =
+        typeof responseBody === 'string'
+          ? { error: responseBody }
+          : responseBody;
+
+      const error = generateError({
+        requestBody: body,
+        response,
+        responseBody: errorResponseBody,
+      });
+
+      throw error;
+    }
+  } finally {
+    clearTimeout(id);
   }
 }
 

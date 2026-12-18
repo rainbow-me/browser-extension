@@ -101,6 +101,6 @@ export function useAddysSummary(
     enabled: addresses.length > 0, // Don't fetch if empty array
     staleTime: 60000, // 1 minute stale time
     ...config,
-    retry: true,
+    retry: false,
   });
 }
