@@ -41,8 +41,14 @@ export const getRootUrl = () => {
 
 // navigators
 
-export async function goToTestApp(driver: WebDriver) {
-  await driver.get(RAINBOW_TEST_DAPP);
+/**
+ * Opens the test dapp and waits for its wallet UI to load.
+ */
+export async function goToTestApp(
+  driver: WebDriver,
+  url = RAINBOW_TEST_DAPP,
+): Promise<void> {
+  await driver.get(url);
   await driver.wait(untilDocumentLoaded(), waitUntilTime);
   await delayTime('very-long');
 }
@@ -807,8 +813,14 @@ export async function switchWallet(
   await delayTime('long');
 }
 
-export async function connectToTestDapp(driver: WebDriver) {
-  await goToTestApp(driver);
+/**
+ * Requests a connection through RainbowKit and switches to the extension popup.
+ */
+export async function connectToTestDapp(
+  driver: WebDriver,
+  url?: string,
+): Promise<{ dappHandler: string; popupHandler: string }> {
+  await goToTestApp(driver, url);
   const dappHandler = await getWindowHandle({ driver });
 
   const button = await findElementByText(driver, 'Connect Wallet');

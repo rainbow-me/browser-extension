@@ -1,6 +1,13 @@
+import matches from 'lodash/matches';
 import { Hex, sha256 } from 'viem';
 
+import { RAINBOW_TEST_DAPP } from '~/core/references/links';
+
 import { normalizeSwapUrlForMock } from './swapQuoteMockUtils';
+
+export const SCAM_DAPP_URL = `${RAINBOW_TEST_DAPP}/?status=scam`;
+
+const isScamDappQuery = matches({ url: SCAM_DAPP_URL, status: true });
 
 export function mockFetch() {
   const nativeFetch = window.fetch;
@@ -12,6 +19,17 @@ export function mockFetch() {
       return nativeFetch(input, init);
 
     const url = new URL(input);
+
+    if (
+      url.hostname === 'metadata.p.rainbow.me' &&
+      url.searchParams.get('operationName') === 'dApp'
+    ) {
+      const variables = url.searchParams.get('variables');
+
+      if (variables && isScamDappQuery(JSON.parse(variables))) {
+        return Response.json({ data: { dApp: { status: 'SCAM' } } });
+      }
+    }
 
     if (url.hostname === 'swap.p.rainbow.me') {
       const normalizedHref = normalizeSwapUrlForMock(url);
