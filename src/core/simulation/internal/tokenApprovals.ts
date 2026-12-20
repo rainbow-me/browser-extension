@@ -28,7 +28,7 @@ const MAX_ALLOWANCE = 2n ** 256n - 1n;
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
 /**
- * Prepares allowance comparisons and final NFT permissions, retaining each read's subject.
+ * Queues the reads needed to compare the wallet’s permissions before and after execution.
  */
 export function prepareApprovalChanges(
   activity: TokenActivity,
@@ -60,11 +60,18 @@ export function prepareApprovalChanges(
 
   activity.tokenApprovals?.forEach((id) => {
     const query = { target, data: AbiFunction.encodeData(GET_APPROVED, [id]) };
-    const spender = addRead(queries, 'after', query, (result) =>
-      decodeValue(GET_APPROVED, result),
-    );
+    const received = activity.erc721Transfers?.has(id);
+    const before = received
+      ? undefined
+      : addRead(queries, 'before', query, decodeInitialSpender);
+    const after = addRead(queries, 'after', query, decodeSpender);
+
     effects.push((results, token) =>
-      getNftApproval(getNftAsset(token.asset, id), spender(results)),
+      getNftApproval(
+        getNftAsset(token.asset, id),
+        before ? before(results) : ZERO_ADDRESS,
+        after(results),
+      ),
     );
   });
 
@@ -73,14 +80,15 @@ export function prepareApprovalChanges(
       target,
       data: AbiFunction.encodeData(IS_APPROVED_FOR_ALL, [wallet, spender]),
     };
-    const approved = addRead(queries, 'after', query, (result) =>
-      decodeValue(IS_APPROVED_FOR_ALL, result),
-    );
+    const before = addRead(queries, 'before', query, decodeInitialOperator);
+    const after = addRead(queries, 'after', query, decodeOperator);
+
     effects.push((results, { asset }) =>
       getOperatorApproval(
         { ...asset, kind: 'collection' },
         spender,
-        approved(results),
+        before(results),
+        after(results),
       ),
     );
   });
@@ -119,10 +127,12 @@ function getAllowanceChange(
 
 function getNftApproval(
   asset: Asset<'nft'>,
+  before: Address.Address | null,
   spender: Address.Address | null,
-): Effect {
-  if (spender === null)
-    return { action: 'unavailable', subject: 'approval', asset, spender };
+): Effect | null {
+  if (before === null || spender === null)
+    return { action: 'unavailable', subject: 'approval', asset, spender: null };
+  if (Address.isEqual(before, spender)) return null;
   if (Address.isEqual(spender, ZERO_ADDRESS))
     return { action: 'revoke', asset, spender: null };
 
@@ -137,16 +147,18 @@ function getNftApproval(
 function getOperatorApproval(
   asset: Asset<'collection'>,
   spender: Address.Address,
+  before: boolean | null,
   approved: boolean | null,
-): Effect {
-  if (approved === null)
+): Effect | null {
+  if (before === null || approved === null)
     return { action: 'unavailable', subject: 'approval', asset, spender };
+  if (before === approved) return null;
   if (!approved) return { action: 'revoke', asset, spender };
 
   return { action: 'approve', asset, spender, quantity: 'all' };
 }
 
-// ============ Allowance Reads ================================================ //
+// ============ Approval Reads ================================================= //
 
 function decodeAllowance(result: ContractResult): bigint | null {
   return decodeValue(ALLOWANCE, result);
@@ -154,4 +166,20 @@ function decodeAllowance(result: ContractResult): bigint | null {
 
 function decodeInitialAllowance(result: ContractResult): bigint | null {
   return result.exists ? decodeAllowance(result) : 0n;
+}
+
+function decodeSpender(result: ContractResult): Address.Address | null {
+  return decodeValue(GET_APPROVED, result);
+}
+
+function decodeInitialSpender(result: ContractResult): Address.Address | null {
+  return result.exists ? decodeSpender(result) : ZERO_ADDRESS;
+}
+
+function decodeOperator(result: ContractResult): boolean | null {
+  return decodeValue(IS_APPROVED_FOR_ALL, result);
+}
+
+function decodeInitialOperator(result: ContractResult): boolean | null {
+  return result.exists ? decodeOperator(result) : false;
 }
