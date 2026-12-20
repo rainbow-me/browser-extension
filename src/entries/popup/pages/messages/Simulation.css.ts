@@ -31,8 +31,6 @@ export const iconSlot = style({
   flexShrink: 0,
 });
 
-export const quote = style([reveal, { width: 0, flexGrow: 1 }]);
-
 export const asset = style({
   display: 'flex',
   alignItems: 'center',

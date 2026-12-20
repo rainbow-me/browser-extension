@@ -11,7 +11,7 @@ import type { AssetDetails } from '../data/simulationAssets';
 
 import { formatApprovalExpiry } from './formatApprovalExpiry';
 import {
-  MAX_QUOTE_DECIMALS,
+  MAX_CURRENCY_DECIMALS,
   formatTransferAmount,
 } from './formatTransferAmount';
 
@@ -22,7 +22,7 @@ export type RowContent = {
   type: 'send' | 'receive' | 'approve' | 'revoke' | 'unavailable';
   label: string;
   action?: string;
-  fiatValue?: string;
+  convertedValue?: string;
   expiryBadge?: string;
   details?: () => string;
 };
@@ -55,16 +55,18 @@ export function getSimulationRowContent(
     };
   }
 
-  const amount = formatTransferAmount(quantity.value, currency, metadata.price);
+  const unitPrice = metadata.isDisplayCurrency ? '1' : metadata.price;
+  const amount = formatTransferAmount(quantity.value, currency, unitPrice);
+
   return {
     type: effect.action,
     label: `${amount} ${asset}`,
-    fiatValue: metadata.price
+    convertedValue: metadata.price
       ? convertAmountAndPriceToNativeDisplayWithThreshold(
           quantity.value,
           metadata.price,
           currency,
-          MAX_QUOTE_DECIMALS,
+          MAX_CURRENCY_DECIMALS,
         ).display
       : undefined,
   };

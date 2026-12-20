@@ -5,11 +5,11 @@ import {
   supportedCurrencies,
 } from '~/core/references/supportedCurrencies';
 
-/** Both sides of a transfer row use the same quote precision. */
-export const MAX_QUOTE_DECIMALS = 6;
+/** Maximum precision for values in the selected currency, including ETH. */
+export const MAX_CURRENCY_DECIMALS = 6;
 
 /**
- * Rounds to the precision of the quoted currency. Without a price, keeps
+ * Rounds to the precision of the display currency. Without a price, keeps
  * three decimal places, or three significant digits for amounts below one.
  */
 export function formatTransferAmount(
@@ -27,7 +27,7 @@ export function formatTransferAmount(
 
   const currencyDecimals = Math.min(
     supportedCurrencies[currency].decimals,
-    MAX_QUOTE_DECIMALS,
+    MAX_CURRENCY_DECIMALS,
   );
   const tokenDecimals = Math.max(
     0,

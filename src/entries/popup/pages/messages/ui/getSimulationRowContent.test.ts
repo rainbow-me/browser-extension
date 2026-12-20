@@ -35,16 +35,30 @@ describe('simulation rows', () => {
     expect(transfer).toEqual({
       type: 'send',
       label: '1,000.123 UNI',
-      fiatValue: '$2000.25',
+      convertedValue: '$2000.25',
     });
     expect(approval.label).toBe('1,000.123456789 UNI');
   });
 
-  it('limits ETH quotes to six decimal places', () => {
-    const transfer = { action: 'receive', asset, quantity } as const;
-    const quote = getSimulationRowContent(transfer, 'ETH', { price: '0.002' });
+  it('preserves ETH precision without repeating the transfer as a conversion', () => {
+    const native = { kind: 'native', label: 'ETH' } as const;
+    const transfer = { action: 'receive', asset: native, quantity } as const;
 
-    expect(quote.fiatValue).toBe('Ξ2.000247');
+    expect(
+      getSimulationRowContent(transfer, 'ETH', { isDisplayCurrency: true }),
+    ).toEqual({
+      type: 'receive',
+      label: '1,000.123457 ETH',
+    });
+  });
+
+  it('limits values converted to ETH to six decimal places', () => {
+    const transfer = { action: 'receive', asset, quantity } as const;
+    const { convertedValue } = getSimulationRowContent(transfer, 'ETH', {
+      price: '0.002',
+    });
+
+    expect(convertedValue).toBe('Ξ2.000247');
   });
 
   it('uses the ordinary approval row unless the permission has an expiry to show', () => {

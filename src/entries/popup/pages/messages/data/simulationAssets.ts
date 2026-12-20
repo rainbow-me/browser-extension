@@ -25,7 +25,13 @@ export type PreviewNativeAsset = NativeAsset & {
 type Quote = { price: string; reliability?: { status: string } };
 
 /** Optional metadata shared by the rows for one asset. */
-export type AssetDetails = { name?: string; icon?: string; price?: string };
+export type AssetDetails = {
+  name?: string;
+  icon?: string;
+  price?: string;
+  isDisplayCurrency?: boolean;
+};
+
 type AssetStore = Store<AssetDetails>;
 type NftId = DiscoveredAssets['nfts'][number];
 
@@ -107,21 +113,26 @@ export class SimulationAssets {
     nativeBalanceChanged,
     tokens,
   }: DiscoveredAssets): Promise<void> {
-    const { account, chainId, native } = this.request;
+    const { account, chainId, currency, native } = this.request;
     const missingIcons = new Map<string, AssetStore>();
     const quotes = new Map<string, AssetStore>();
 
     if (nativeBalanceChanged) {
       const entry = this.detailsFor('native');
-      if (native.address) quotes.set(`${native.address}:${chainId}`, entry);
       this.loadIcon(entry, native.iconURL);
+
+      if (native.symbol === currency) {
+        entry.setState({ isDisplayCurrency: true });
+      } else if (native.address) {
+        quotes.set(`${native.address}:${chainId}`, entry);
+      }
     }
 
     if (tokens.length) {
       const holdings = queryClient.getQueryData<ParsedAssetsDictByChain>(
         userAssetsQueryKey({
           address: account,
-          currency: this.request.currency,
+          currency,
           testnetMode: useTestnetModeStore.getState().testnetMode,
         }),
       )?.[chainId];
