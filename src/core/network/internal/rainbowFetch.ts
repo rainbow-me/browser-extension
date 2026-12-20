@@ -9,61 +9,51 @@ export interface RainbowFetchRequestOpts extends RequestInit {
 }
 
 /**
- * rainbowFetch fetches data and handles response edge cases and error handling.
+ * The timeout covers the wait for response headers. The caller can also cancel while reading the body.
  */
 export async function rainbowFetch<TData>(
   url: RequestInfo,
   opts: RainbowFetchRequestOpts,
 ) {
-  // eslint-disable-next-line no-param-reassign
-  opts = {
-    headers: {},
-    method: 'get',
-    ...opts, // Any other fetch options
-    timeout: opts.timeout ?? 10_000, // 10 secs
-  };
-
   if (!url) throw new Error('rainbowFetch: Missing url argument');
 
+  const { body, params, headers, signal, timeout = 10_000, ...options } = opts;
+  signal?.throwIfAborted();
+
   const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), opts.timeout);
-
-  const { body, params, headers, ...otherOpts } = opts;
-
-  const requestBody =
-    body && typeof body === 'object' ? JSON.stringify(opts.body) : opts.body;
-
-  const response = await fetch(`${url}${createParams(params)}`, {
-    ...otherOpts,
-    body: requestBody,
+  const cancel = () => controller.abort(signal?.reason);
+  const requestUrl = `${url}${createParams(params)}`;
+  const request: RequestInit = {
+    ...options,
+    body: body && typeof body === 'object' ? JSON.stringify(body) : body,
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
       ...headers,
     },
-    signal: opts.signal
-      ? AbortSignal.any([controller.signal, opts.signal])
-      : controller.signal,
-  });
+    signal: controller.signal,
+  };
 
-  clearTimeout(id);
+  signal?.addEventListener('abort', cancel);
 
-  const responseBody = (await getBody(response)) as TData;
+  try {
+    const timer = setTimeout(() => controller.abort(), timeout);
+    const response = await fetch(requestUrl, request).finally(() =>
+      clearTimeout(timer),
+    );
 
-  if (response.ok) {
-    const { headers, status } = response;
-    return { data: responseBody, headers, status };
-  } else {
-    const errorResponseBody =
-      typeof responseBody === 'string' ? { error: responseBody } : responseBody;
+    const data: TData = await getBody(response);
+    if (!response.ok) {
+      throw generateError({
+        requestBody: body,
+        response,
+        responseBody: typeof data === 'string' ? { error: data } : data,
+      });
+    }
 
-    const error = generateError({
-      requestBody: body,
-      response,
-      responseBody: errorResponseBody,
-    });
-
-    throw error;
+    return { data, headers: response.headers, status: response.status };
+  } finally {
+    signal?.removeEventListener('abort', cancel);
   }
 }
 
@@ -125,13 +115,19 @@ export class RainbowFetchClient {
     this.opts = otherOpts;
   }
 
+  private requestOptions({
+    signal = this.opts.signal,
+    ...options
+  }: RainbowFetchRequestOpts = {}): RainbowFetchRequestOpts {
+    return { ...merge(this.opts, options), signal };
+  }
+
   /**
    * Perform a GET request with the RainbowFetchClient.
    */
   get<TData>(url?: RequestInfo, opts?: RainbowFetchRequestOpts) {
     return rainbowFetch<TData>(`${this.baseUrl}${url}`, {
-      ...merge(this.opts, opts || {}),
-      signal: opts?.signal ?? this.opts.signal,
+      ...this.requestOptions(opts),
       method: 'get',
     });
   }
@@ -141,7 +137,7 @@ export class RainbowFetchClient {
    */
   delete(url?: RequestInfo, opts?: RainbowFetchRequestOpts) {
     return rainbowFetch(`${this.baseUrl}${url}`, {
-      ...merge(this.opts, opts || {}),
+      ...this.requestOptions(opts),
       method: 'delete',
     });
   }
@@ -151,7 +147,7 @@ export class RainbowFetchClient {
    */
   head(url?: RequestInfo, opts?: RainbowFetchRequestOpts) {
     return rainbowFetch(`${this.baseUrl}${url}`, {
-      ...merge(this.opts, opts || {}),
+      ...this.requestOptions(opts),
       method: 'head',
     });
   }
@@ -161,7 +157,7 @@ export class RainbowFetchClient {
    */
   options(url?: RequestInfo, opts?: RainbowFetchRequestOpts) {
     return rainbowFetch(`${this.baseUrl}${url}`, {
-      ...merge(this.opts, opts || {}),
+      ...this.requestOptions(opts),
       method: 'options',
     });
   }
@@ -171,7 +167,7 @@ export class RainbowFetchClient {
    */
   post<TData>(url?: RequestInfo, body?: any, opts?: RainbowFetchRequestOpts) {
     return rainbowFetch<TData>(`${this.baseUrl}${url}`, {
-      ...merge(this.opts, opts || {}),
+      ...this.requestOptions(opts),
       body,
       method: 'post',
     });
@@ -182,7 +178,7 @@ export class RainbowFetchClient {
    */
   put<TData>(url?: RequestInfo, body?: any, opts?: RainbowFetchRequestOpts) {
     return rainbowFetch<TData>(`${this.baseUrl}${url}`, {
-      ...merge(this.opts, opts || {}),
+      ...this.requestOptions(opts),
       body,
       method: 'put',
     });
@@ -193,7 +189,7 @@ export class RainbowFetchClient {
    */
   patch<TData>(url?: RequestInfo, body?: any, opts?: RainbowFetchRequestOpts) {
     return rainbowFetch<TData>(`${this.baseUrl}${url}`, {
-      ...merge(this.opts, opts || {}),
+      ...this.requestOptions(opts),
       body,
       method: 'patch',
     });
