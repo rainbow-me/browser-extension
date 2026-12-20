@@ -1,3 +1,16 @@
+/**
+ * A dapp may omit the sender, but it cannot select a different account from the connected one.
+ */
+export function matchesTransactionSender(
+  from: unknown,
+  account: string | undefined,
+): boolean {
+  return (
+    from == null ||
+    (typeof from === 'string' && from.toLowerCase() === account?.toLowerCase())
+  );
+}
+
 export const isValidUrl = (url: string) => {
   try {
     new URL(url);

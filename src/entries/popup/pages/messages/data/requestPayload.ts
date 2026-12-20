@@ -12,6 +12,8 @@ import {
 } from 'viem';
 
 import type { SimulationTransaction } from '~/core/simulation/types';
+import { matchesTransactionSender } from '~/core/utils/connectedApps';
+
 const ERC20_TRANSFER_ABI = [
   getAbiItem({ abi: erc20Abi, name: 'transfer' }),
 ] as const;
@@ -44,10 +46,7 @@ export function getSimulationTransaction(
   const data = transaction.data === '' ? '0x' : transaction.data ?? '0x';
   const value = transaction.value ?? 0;
 
-  if (
-    from != null &&
-    (typeof from !== 'string' || from.toLowerCase() !== address.toLowerCase())
-  ) {
+  if (!matchesTransactionSender(from, address)) {
     throw new Error('Transaction sender does not match the signing account');
   }
   if (

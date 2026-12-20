@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Address, getAddress } from 'viem';
+import { getAddress } from 'viem';
 
 import { analytics } from '~/analytics';
 import { event } from '~/analytics/event';
@@ -16,7 +16,10 @@ import { AddressOrEth } from '~/core/types/assets';
 import { ChainId } from '~/core/types/chains';
 import { NewTransaction, TxHash } from '~/core/types/transactions';
 import { chainIdToUse } from '~/core/utils/chains';
-import { getDappHost } from '~/core/utils/connectedApps';
+import {
+  getDappHost,
+  matchesTransactionSender,
+} from '~/core/utils/connectedApps';
 import { POPUP_DIMENSIONS } from '~/core/utils/dimensions';
 import { isLowerCaseMatch } from '~/core/utils/strings';
 import { addNewTransaction } from '~/core/utils/transactions';
@@ -118,6 +121,10 @@ export function SendTransaction({
     if (!config.tx_requests_enabled) return;
     if (!selectedWallet || !activeSession) return;
 
+    const sender = sendParams?.from ?? transaction?.from;
+    if (!matchesTransactionSender(sender, selectedWallet))
+      return rejectRequest();
+
     if (isSendCalls) {
       if (isSigningWithDevice) {
         triggerAlert({
@@ -182,10 +189,10 @@ export function SendTransaction({
       return;
     }
 
+    if (!transaction) return;
+
     setLoading(true);
     try {
-      const txRequest = getTransactionRequestFromRequest(request);
-      if (!txRequest) return;
       const { type, vendor } = await wallet.getWallet(selectedWallet);
 
       if (type === 'HardwareWalletKeychain') {
@@ -198,15 +205,15 @@ export function SendTransaction({
       );
       const txData = {
         from: selectedWallet,
-        to: txRequest?.to ? (getAddress(txRequest?.to) as Address) : undefined,
-        value: txRequest.value || '0x0',
-        data: txRequest.data ?? '0x',
+        to: transaction.to ? getAddress(transaction.to) : undefined,
+        value: transaction.value || '0x0',
+        data: transaction.data ?? '0x',
         chainId: activeChainId,
       };
       const result = await wallet.sendTransaction(txData);
       if (result) {
         const hasNativeValue = result.value?.gt(0);
-        const transaction = {
+        const pendingTransaction = {
           ...(hasNativeValue && asset
             ? {
                 type: 'send' as const,
@@ -237,7 +244,7 @@ export function SendTransaction({
         addNewTransaction({
           address: txData.from,
           chainId: txData.chainId,
-          transaction,
+          transaction: pendingTransaction,
         });
         approveRequest(result.hash);
         setWaitingForDevice(false);
@@ -275,6 +282,8 @@ export function SendTransaction({
     }
   }, [
     request,
+    transaction,
+    rejectRequest,
     selectedWallet,
     activeSession,
     sendParams,
