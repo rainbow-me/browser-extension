@@ -1,7 +1,4 @@
-import {
-  getPixelSizeForLayoutSize,
-  maybeSignUri,
-} from '~/entries/popup/handlers/imgix';
+import { maybeSignUri } from '~/entries/popup/handlers/imgix';
 
 export const ICON_SIZE = 16;
 
@@ -9,8 +6,7 @@ export const ICON_SIZE = 16;
  * Uses the same CDN dimensions for preloading and display.
  */
 export function iconSource(url: string): string | undefined {
-  const size = getPixelSizeForLayoutSize(ICON_SIZE);
-  return maybeSignUri(url, { w: size, h: size });
+  return maybeSignUri(url, { w: ICON_SIZE, h: ICON_SIZE });
 }
 
 /**
