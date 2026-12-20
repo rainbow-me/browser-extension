@@ -1,5 +1,6 @@
 import { QueryClient, skipToken, useQuery } from '@tanstack/react-query';
 
+import type { WalletCall } from '~/core/simulation/types';
 import { useCurrentCurrencyStore } from '~/core/state';
 import { useNetworkStore } from '~/core/state/networks/networks';
 import type { ChainId } from '~/core/types/chains';
@@ -35,11 +36,13 @@ export type PreviewResult = TransactionPreview | 'unavailable' | undefined;
 export function useTransactionPreview({
   id,
   address,
+  calls,
   chainId,
   envelope,
 }: {
   id: number;
   address: string;
+  calls?: readonly WalletCall[];
   chainId: ChainId;
   envelope: TransactionEnvelope | null;
 }): PreviewResult {
@@ -51,6 +54,7 @@ export function useTransactionPreview({
     envelope && chain && address
       ? {
           address,
+          calls,
           chainId,
           envelope,
           nativeAsset: nativeAsset ?? chain.nativeCurrency,

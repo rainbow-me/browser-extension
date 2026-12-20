@@ -106,6 +106,7 @@ export function SendTransaction({
   const preview = useTransactionPreview({
     id: request.id,
     address: selectedWallet,
+    calls: sendParams?.calls,
     chainId,
     envelope,
   });

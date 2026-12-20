@@ -1,5 +1,6 @@
 import type { SupportedCurrencyKey } from '~/core/references/supportedCurrencies';
 import { simulateTransaction } from '~/core/simulation/simulation';
+import type { WalletCall } from '~/core/simulation/types';
 import type { ChainId } from '~/core/types/chains';
 import type { TransactionEnvelope } from '~/core/types/transactions';
 
@@ -14,6 +15,7 @@ import {
 /** The dapp's unsigned transaction and the account and network selected for signing. */
 export type TransactionPreviewRequest = {
   address: string;
+  calls?: readonly WalletCall[];
   chainId: ChainId;
   envelope: TransactionEnvelope;
   nativeAsset: PreviewNativeAsset;
@@ -60,6 +62,7 @@ export async function previewTransaction(
   try {
     const result = await simulateTransaction({
       transaction,
+      calls: request.calls,
       senderCode: request.envelope.delegationCode,
       nativeAsset,
       rpcUrl,

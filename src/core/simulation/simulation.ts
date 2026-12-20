@@ -23,6 +23,7 @@ import type {
   NativeAsset,
   Simulation,
   SimulationTransaction,
+  WalletCall,
 } from './types';
 
 type SimulationContext = {
@@ -47,6 +48,7 @@ export async function simulateTransaction({
   rpcUrl,
   nativeAsset,
   senderCode,
+  calls,
   onAssetsDiscovered,
   signal,
 }: {
@@ -55,6 +57,8 @@ export async function simulateTransaction({
   nativeAsset: NativeAsset;
   /** Code to install on the sender for the duration of the simulation. */
   senderCode?: Hex.Hex;
+  /** The wallet calls encoded in a batch, in execution order. */
+  calls?: readonly WalletCall[];
   /** Reports asset identities as soon as the discovery execution succeeds. */
   onAssetsDiscovered?: (assets: DiscoveredAssets) => void;
   signal?: AbortSignal;
@@ -101,7 +105,7 @@ export async function simulateTransaction({
       execution.logs ?? [],
       transaction,
       nativeAsset,
-      [call],
+      calls ?? [call],
     );
     onAssetsDiscovered?.(getDiscoveredAssets(activity));
 
