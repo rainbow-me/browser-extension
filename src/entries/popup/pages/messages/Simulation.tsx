@@ -244,7 +244,7 @@ function RowLabel({ content, icon, nft }: EffectRowProps) {
 
   return (
     <div className={styles.row}>
-      <div className={styles.label}>
+      <Box className={styles.label} flexGrow="1">
         <div className={styles.iconSlot}>
           <Symbol
             symbol={event.symbol}
@@ -255,6 +255,7 @@ function RowLabel({ content, icon, nft }: EffectRowProps) {
         </div>
         <Box
           display="flex"
+          flexGrow="1"
           gap="6px"
           alignItems={content.expiryBadge ? 'center' : 'flex-end'}
         >
@@ -262,15 +263,15 @@ function RowLabel({ content, icon, nft }: EffectRowProps) {
             {action}
           </Text>
           {content.fiatValue && (
-            <div className={styles.reveal}>
-              <Text size="12pt" weight="bold" color="labelTertiary">
+            <div className={styles.quote} title={content.fiatValue}>
+              <TextOverflow size="12pt" weight="bold" color="labelTertiary">
                 {content.fiatValue}
-              </Text>
+              </TextOverflow>
             </div>
           )}
           {content.expiryBadge && <Tag>{content.expiryBadge}</Tag>}
         </Box>
-      </div>
+      </Box>
       <div className={styles.asset}>
         <div className={styles.iconSlot}>
           {icon && (

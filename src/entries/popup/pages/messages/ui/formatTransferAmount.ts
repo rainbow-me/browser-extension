@@ -5,6 +5,9 @@ import {
   supportedCurrencies,
 } from '~/core/references/supportedCurrencies';
 
+/** Both sides of a transfer row use the same quote precision. */
+export const MAX_QUOTE_DECIMALS = 6;
+
 /**
  * Rounds to the precision of the quoted currency. Without a price, keeps
  * three decimal places, or three significant digits for amounts below one.
@@ -22,7 +25,10 @@ export function formatTransferAmount(
     ).toFormat();
   }
 
-  const currencyDecimals = Math.min(supportedCurrencies[currency].decimals, 6);
+  const currencyDecimals = Math.min(
+    supportedCurrencies[currency].decimals,
+    MAX_QUOTE_DECIMALS,
+  );
   const tokenDecimals = Math.max(
     0,
     Math.ceil(Math.log10(unitPrice)) + currencyDecimals,

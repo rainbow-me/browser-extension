@@ -40,6 +40,13 @@ describe('simulation rows', () => {
     expect(approval.label).toBe('1,000.123456789 UNI');
   });
 
+  it('limits ETH quotes to six decimal places', () => {
+    const transfer = { action: 'receive', asset, quantity } as const;
+    const quote = getSimulationRowContent(transfer, 'ETH', { price: '0.002' });
+
+    expect(quote.fiatValue).toBe('Ξ2.000247');
+  });
+
   it('uses the ordinary approval row unless the permission has an expiry to show', () => {
     const noExpiry = row({ ...permit, quantity: 'unlimited', expiresAt: null });
     const timed = row({

@@ -10,7 +10,10 @@ import { convertAmountAndPriceToNativeDisplayWithThreshold } from '~/core/utils/
 import type { AssetDetails } from '../data/simulationAssets';
 
 import { formatApprovalExpiry } from './formatApprovalExpiry';
-import { formatTransferAmount } from './formatTransferAmount';
+import {
+  MAX_QUOTE_DECIMALS,
+  formatTransferAmount,
+} from './formatTransferAmount';
 
 type Approval = Extract<Effect, { spender: string | null }>;
 
@@ -61,6 +64,7 @@ export function getSimulationRowContent(
           quantity.value,
           metadata.price,
           currency,
+          MAX_QUOTE_DECIMALS,
         ).display
       : undefined,
   };
