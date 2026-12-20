@@ -12,6 +12,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import {
+  approve,
   effects,
   event,
   nativeAsset,
@@ -269,18 +270,49 @@ describe('final spending authority', () => {
   ])(
     'compares an allowance of $before with its final value $after',
     async ({ before, after, change }) => {
-      const changes = await effects([grant], {
+      const state = {
         [token]: {
           before: { [allowance]: before },
           after: { ...metadata, [allowance]: after },
         },
-      });
+      };
+      const changes = await effects([grant], state, [approve(after)]);
 
       expect(changes).toEqual(
         change ? [{ asset: tokenAsset, spender, ...change }] : [],
       );
     },
   );
+
+  it('distinguishes spending an allowance from revoking it alongside a transfer', async () => {
+    const cleared = event(token, approval, [wallet, spender], word(0n));
+    const sent = event(token, transfer, [wallet, peer], word(5n));
+    const logs = [cleared, sent];
+
+    const state = {
+      [token]: {
+        before: { [balance]: 5n, [allowance]: 5n },
+        after: { ...metadata, [balance]: 0n, [allowance]: 0n },
+      },
+    };
+    const send = {
+      action: 'send',
+      asset: tokenAsset,
+      quantity: tokenUnits('5'),
+    };
+
+    expect(await effects(logs, state)).toEqual([send]);
+    expect(await effects(logs, state, [approve(0n)])).toEqual([
+      send,
+      { action: 'revoke', asset: tokenAsset, spender },
+    ]);
+
+    const renewed = event(token, approval, [wallet, spender], word(5n));
+    const reset = [approve(0n), approve(5n)];
+    expect(await effects([cleared, renewed, ...logs], state, reset)).toEqual([
+      send,
+    ]);
+  });
 
   it('distinguishes a cleared token approval from authority over the whole collection', async () => {
     const operator = encodeFunctionData({

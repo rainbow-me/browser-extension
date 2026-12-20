@@ -88,6 +88,7 @@ export async function simulateTransaction({
       execution.logs ?? [],
       transaction,
       nativeAsset,
+      [call],
     );
     onAssetsDiscovered?.(getDiscoveredAssets(activity));
 

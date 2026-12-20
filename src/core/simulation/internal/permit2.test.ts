@@ -9,6 +9,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import {
+  approve,
   effects,
   event,
   spender,
@@ -157,7 +158,7 @@ describe('Permit2 permission slots', () => {
       [wallet, spender],
       word(0n),
     );
-    const changes = await effects([grant, revoke], {
+    const state = {
       [token]: {
         before: { [direct]: 50n },
         after: { [direct]: 0n, [symbol]: 'revert', [decimals]: 'revert' },
@@ -166,7 +167,8 @@ describe('Permit2 permission slots', () => {
         before: { [allowance]: encoded([50n, 200]) },
         after: { [allowance]: encoded([25n, 150]) },
       },
-    });
+    } as const;
+    const changes = await effects([grant, revoke], state, [approve(0n)]);
 
     expect(changes).to.have.deep.members([
       {

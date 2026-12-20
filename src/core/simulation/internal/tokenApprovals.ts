@@ -4,6 +4,7 @@ import * as Address from 'ox/Address';
 import { formatAmount } from '../tokenDisplay';
 import type { Asset, Effect } from '../types';
 
+import type { AllowanceRequest } from './allowanceRequests';
 import {
   type ContractResult,
   type StateQueries,
@@ -11,7 +12,11 @@ import {
   decodeValue,
 } from './contractReader';
 import { preparePermit2Changes } from './permit2';
-import { type TokenEffectReader, getNftAsset } from './tokenMetadata';
+import {
+  type TokenEffectReader,
+  type TokenMetadata,
+  getNftAsset,
+} from './tokenMetadata';
 import type { TokenActivity } from './transactionLogs';
 
 const ALLOWANCE = AbiFunction.from(
@@ -40,20 +45,21 @@ export function prepareApprovalChanges(
   if (activity.permit2)
     preparePermit2Changes(activity.permit2, wallet, target, queries, effects);
 
-  activity.allowances?.forEach((spender) => {
+  activity.allowances?.forEach((request, spender) => {
     const query = {
       target,
       data: AbiFunction.encodeData(ALLOWANCE, [wallet, spender]),
     };
     const before = addRead(queries, 'before', query, decodeInitialAllowance);
     const after = addRead(queries, 'after', query, decodeAllowance);
-    effects.push((results, { asset, decimals }) =>
+
+    effects.push((results, token) =>
       getAllowanceChange(
-        asset,
+        token,
         spender,
+        request,
         before(results),
         after(results),
-        decimals,
       ),
     );
   });
@@ -97,31 +103,34 @@ export function prepareApprovalChanges(
 // ============ Permission Interpretation ====================================== //
 
 function getAllowanceChange(
-  asset: Asset<'token'>,
+  { asset, decimals }: TokenMetadata,
   spender: Address.Address,
+  request: AllowanceRequest | undefined,
   before: bigint | null,
   after: bigint | null,
-  decimals: number | null,
 ): Effect | null {
   if (before === null || after === null)
     return { action: 'unavailable', subject: 'approval', asset, spender };
   if (after === before) return null;
 
-  if (after === 0n) return { action: 'revoke', asset, spender };
-  if (after < before)
-    return {
-      action: 'reduceApproval',
-      asset,
-      spender,
-      quantity: formatAmount(after, decimals),
-    };
+  if (after > before) {
+    const quantity =
+      after === MAX_ALLOWANCE ? 'unlimited' : formatAmount(after, decimals);
+    return { action: 'approve', asset, spender, quantity };
+  }
 
+  if (!request) return null;
+
+  const requestedLimit =
+    'limit' in request ? request.limit : before + request.delta;
+  if (after !== requestedLimit) return null;
+
+  if (after === 0n) return { action: 'revoke', asset, spender };
   return {
-    action: 'approve',
+    action: 'reduceApproval',
     asset,
     spender,
-    quantity:
-      after === MAX_ALLOWANCE ? 'unlimited' : formatAmount(after, decimals),
+    quantity: formatAmount(after, decimals),
   };
 }
 

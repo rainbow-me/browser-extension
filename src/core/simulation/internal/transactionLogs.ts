@@ -7,8 +7,13 @@ import type {
   DiscoveredAssets,
   NativeAsset,
   SimulationTransaction,
+  WalletCall,
 } from '../types';
 
+import {
+  type AllowanceRequest,
+  recordAllowanceRequest,
+} from './allowanceRequests';
 import { type Permit2Activity, readPermit2Event } from './permit2';
 
 /** The receipt fields that identify an emitted event. */
@@ -20,7 +25,7 @@ export type TokenActivity = {
   erc20Balance: boolean;
   erc721Transfers?: Map<bigint, bigint>;
   erc1155Balances?: Set<bigint>;
-  allowances?: Set<Address.Address>;
+  allowances?: Map<Address.Address, AllowanceRequest | undefined>;
   permit2?: Permit2Activity;
   tokenApprovals?: Set<bigint>;
   operatorApprovals?: Set<Address.Address>;
@@ -64,12 +69,14 @@ const TRACED_NATIVE_TRANSFER = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
 const PROTOCOL_NATIVE_TRANSFER = '0xfffffffffffffffffffffffffffffffffffffffe';
 
 /**
- * Discovers token reads and native movement in execution order, including NFT approval clearing.
+ * Discovers wallet activity from execution logs and pairs each ERC-20 allowance
+ * with any change the wallet requested for that token and spender.
  */
 export function collectWalletActivity(
   logs: readonly EventLog[],
   { from: wallet, chainId }: Pick<SimulationTransaction, 'from' | 'chainId'>,
   nativeAsset: NativeAsset,
+  calls: readonly WalletCall[] = [],
 ): { native: bigint | null; tokens: TokenActivity[] } {
   const permit2 = getPermit2Candidate(chainId);
   const tokens = new Map<string, TokenActivity>();
@@ -145,6 +152,13 @@ export function collectWalletActivity(
         break;
       }
     }
+  }
+
+  for (const { to, data } of calls) {
+    if (!to || !data) continue;
+
+    const allowances = tokens.get(to.toLowerCase())?.allowances;
+    if (allowances) recordAllowanceRequest(allowances, wallet, data);
   }
 
   const active: TokenActivity[] = [];
@@ -321,7 +335,10 @@ function recordApproval(
 
   const event = decodeEvent(APPROVAL, log);
   if (event && Address.isEqual(wallet, event.owner)) {
-    (getToken(tokens, log.address).allowances ??= new Set()).add(event.spender);
+    (getToken(tokens, log.address).allowances ??= new Map()).set(
+      event.spender,
+      undefined,
+    );
   }
 }
 

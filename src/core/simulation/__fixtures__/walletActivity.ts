@@ -1,4 +1,12 @@
-import { type Address, type Hex, pad, toEventSelector, toHex } from 'viem';
+import {
+  type Address,
+  type Hex,
+  encodeFunctionData,
+  erc20Abi,
+  pad,
+  toEventSelector,
+  toHex,
+} from 'viem';
 
 import type { ContractQuery, ContractResult } from '../internal/contractReader';
 import {
@@ -6,7 +14,7 @@ import {
   collectWalletActivity,
 } from '../internal/transactionLogs';
 import { readWalletChanges } from '../internal/walletChanges';
-import type { Effect, NativeAsset } from '../types';
+import type { Effect, NativeAsset, WalletCall } from '../types';
 
 export const wallet = '0x0000000000000000000000000000000000000011';
 export const peer = '0x0000000000000000000000000000000000000022';
@@ -24,18 +32,33 @@ type Getters = Record<Hex, bigint | Hex | 'revert' | 'absent'>;
 type ContractState = { before?: Getters; after?: Getters };
 
 /**
+ * Encodes a direct approval for the fixture token and spender.
+ */
+export function approve(amount: bigint): WalletCall {
+  return {
+    to: token,
+    data: encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'approve',
+      args: [spender, amount],
+    }),
+  };
+}
+
+/**
  * Supplies only the declared getter results for each contract and phase.
  * Unexpected reads fail instead of quietly simulating a zero or a revert.
  */
 export function effects(
   logs: EventLog[],
-  state: Record<string, ContractState> = {},
+  state?: Record<string, ContractState>,
+  calls?: readonly WalletCall[],
 ): Promise<Effect[]> {
   function read(
     query: ContractQuery,
     phase: keyof ContractState,
   ): ContractResult {
-    const value = state[query.target.toLowerCase()]?.[phase]?.[query.data];
+    const value = state?.[query.target.toLowerCase()]?.[phase]?.[query.data];
     if (value === undefined)
       throw new Error(
         `Unexpected ${phase} read: ${query.target} ${query.data}`,
@@ -50,7 +73,7 @@ export function effects(
     };
   }
 
-  const activity = collectWalletActivity(logs, transaction, nativeAsset);
+  const activity = collectWalletActivity(logs, transaction, nativeAsset, calls);
   return readWalletChanges(activity, wallet, nativeAsset, async (queries) => ({
     timestamp: 100n,
     before: queries.before.map((query) => read(query, 'before')),
