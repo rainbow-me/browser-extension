@@ -2,6 +2,7 @@ import type { Address } from 'ox/Address';
 import type { Rpc as BlockOverrides } from 'ox/BlockOverrides';
 import * as Hex from 'ox/Hex';
 import type * as RpcTransport from 'ox/RpcTransport';
+import type { Rpc as StateOverrides } from 'ox/StateOverrides';
 import * as TransactionRequest from 'ox/TransactionRequest';
 
 import {
@@ -22,12 +23,14 @@ import type {
   NativeAsset,
   Simulation,
   SimulationTransaction,
+  WalletCall,
 } from './types';
 
 type SimulationContext = {
   rpc: RpcTransport.Http;
   blockHash: Hex.Hex;
   blockOverrides?: BlockOverrides;
+  stateOverrides?: StateOverrides;
 };
 
 const EMPTY_CONTRACT_RESULT: ContractResult[] = [];
@@ -44,12 +47,18 @@ export async function simulateTransaction({
   transaction,
   rpcUrl,
   nativeAsset,
+  senderCode,
+  calls,
   onAssetsDiscovered,
   signal,
 }: {
   transaction: SimulationTransaction;
   rpcUrl: string;
   nativeAsset: NativeAsset;
+  /** Code to install on the sender for the duration of the simulation. */
+  senderCode?: Hex.Hex;
+  /** The wallet calls encoded in a batch, in execution order. */
+  calls?: readonly WalletCall[];
   /** Reports asset identities as soon as the discovery execution succeeds. */
   onAssetsDiscovered?: (assets: DiscoveredAssets) => void;
   signal?: AbortSignal;
@@ -66,7 +75,15 @@ export async function simulateTransaction({
       throw new Error('Simulation could not select a parent block');
 
     const blockHash = parent.hash;
-    const block = await executeCalls({ rpc, blockHash }, [call], true);
+    const stateOverrides: StateOverrides | undefined = senderCode
+      ? { [wallet]: { code: senderCode } }
+      : undefined;
+
+    const block = await executeCalls(
+      { rpc, blockHash, stateOverrides },
+      [call],
+      true,
+    );
     const [execution] = block.calls;
 
     if (!execution)
@@ -88,13 +105,14 @@ export async function simulateTransaction({
       execution.logs ?? [],
       transaction,
       nativeAsset,
-      [call],
+      calls ?? [call],
     );
     onAssetsDiscovered?.(getDiscoveredAssets(activity));
 
     const context = {
       rpc,
       blockHash,
+      stateOverrides,
       blockOverrides: { time: block.timestamp },
     };
     const effects = await readWalletChanges(
@@ -128,7 +146,7 @@ export async function simulateTransaction({
 // ============ Execution ====================================================== //
 
 async function executeCalls(
-  { rpc, blockHash, blockOverrides }: SimulationContext,
+  { rpc, blockHash, blockOverrides, stateOverrides }: SimulationContext,
   calls: readonly TransactionRequest.Rpc[],
   traceTransfers = false,
 ) {
@@ -136,7 +154,7 @@ async function executeCalls(
     method: 'eth_simulateV1',
     params: [
       {
-        blockStateCalls: [{ calls, blockOverrides }],
+        blockStateCalls: [{ calls, blockOverrides, stateOverrides }],
         traceTransfers,
         validation: false,
       },

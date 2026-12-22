@@ -193,11 +193,13 @@ export const convertAmountAndPriceToNativeDisplayWithThreshold = (
   amount: BigNumberish,
   priceUnit: BigNumberish,
   nativeCurrency: keyof nativeCurrencyType,
+  maxDecimals?: number,
 ): { amount: string; display: string } => {
   const nativeBalanceRaw = convertAmountToNativeAmount(amount, priceUnit);
   const nativeDisplay = convertAmountToNativeDisplayWithThreshold(
     nativeBalanceRaw,
     nativeCurrency,
+    maxDecimals,
   );
   return {
     amount: nativeBalanceRaw,
@@ -302,11 +304,12 @@ export const convertAmountToNativeDisplay = (
 const convertAmountToNativeDisplayWithThreshold = (
   value: BigNumberish,
   nativeCurrency: keyof nativeCurrencyType,
+  maxDecimals = Infinity,
 ) => {
   const nativeSelected = supportedCurrencies?.[nativeCurrency];
   const display = handleSignificantDecimalsWithThreshold(
     value,
-    nativeSelected.decimals,
+    Math.min(nativeSelected.decimals, maxDecimals),
     nativeSelected.decimals < 4 ? '0.01' : '0.0001',
   );
   if (nativeSelected.alignment === 'left') {

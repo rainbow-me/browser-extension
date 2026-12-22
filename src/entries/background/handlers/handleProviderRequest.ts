@@ -35,7 +35,11 @@ import { SessionStorage } from '~/core/storage';
 import { providerRequestTransport } from '~/core/transports';
 import { ProviderRequestPayload } from '~/core/transports/providerRequestTransport';
 import { isCustomChain } from '~/core/utils/chains';
-import { getDappHost, isValidUrl } from '~/core/utils/connectedApps';
+import {
+  getDappHost,
+  isValidUrl,
+  matchesTransactionSender,
+} from '~/core/utils/connectedApps';
 import { POPUP_DIMENSIONS } from '~/core/utils/dimensions';
 import { WELCOME_URL, goToNewTab } from '~/core/utils/tabs';
 import { getProvider } from '~/core/viem/clientToProvider';
@@ -136,6 +140,23 @@ const openWindowForActivityDetails = async (
  * @param {PendingRequest} request
  */
 const messengerProviderRequest = async (request: ProviderRequestPayload) => {
+  const transaction =
+    request.method === 'eth_sendTransaction' ? request.params?.[0] : undefined;
+
+  if (transaction && typeof transaction === 'object' && 'from' in transaction) {
+    await useAppSessionsStore.persist.hydrationPromise();
+
+    const host = getDappHost(request.meta?.sender.url);
+    const session = useAppSessionsStore.getState().getActiveSession({ host });
+
+    if (!matchesTransactionSender(transaction.from, session?.address)) {
+      throw createProviderError(
+        'INVALID_PARAMS',
+        'Transaction sender does not match the connected account',
+      );
+    }
+  }
+
   const { addPendingRequest, waitForPendingRequest } =
     usePendingRequestStore.getState();
   // Add pending request to global background state.

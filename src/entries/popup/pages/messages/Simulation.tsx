@@ -1,218 +1,300 @@
-import { formatUnits } from '@ethersproject/units';
-import { ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 
 import { i18n } from '~/core/languages';
-import { useAssets } from '~/core/resources/assets';
 import { useCurrentCurrencyStore } from '~/core/state';
-import { createNumberFormatter } from '~/core/utils/formatNumber';
-import { convertRawAmountToNativeDisplay } from '~/core/utils/numbers';
+import { Box, Stack, Symbol, Text, TextOverflow } from '~/design-system';
+import { triggerAlert } from '~/design-system/components/Alert/Alert';
+import { Spinner } from '~/entries/popup/components/Spinner/Spinner';
+import { Tag } from '~/entries/popup/components/Tag';
+
+import * as styles from './Simulation.css';
+import type { SimulationRow } from './data/simulationAssets';
 import {
-  Box,
-  Inline,
-  Stack,
-  Symbol,
-  Text,
-  TextOverflow,
-} from '~/design-system';
-import { TextColor } from '~/design-system/styles/designTokens';
+  type RowContent,
+  getApprovalRow,
+  getSimulationRowContent,
+} from './ui/getSimulationRowContent';
+import type { PreviewResult } from './ui/signingPreviewQueries';
+import { ICON_SIZE, iconSource } from './ui/simulationIcon';
+import { useSignedApproval } from './ui/useSignedApproval';
+import type { SigningTarget } from './ui/useSigningTarget';
 
-import { CoinIcon, NFTIcon } from '../../components/CoinIcon/CoinIcon';
-import { Spinner } from '../../components/Spinner/Spinner';
+const MIN_SIMULATING_MS = 300;
 
-import {
-  SimulationError,
-  TransactionSimulation,
-} from './useSimulateTransaction';
+const events = {
+  send: {
+    symbol: 'arrow.up.circle.fill',
+    color: 'red',
+    text: 'red',
+    prefix: '− ',
+  },
+  receive: {
+    symbol: 'arrow.down.circle.fill',
+    color: 'green',
+    text: 'green',
+    prefix: '+ ',
+  },
+  approve: {
+    symbol: 'lock.open.fill',
+    color: 'green',
+    text: 'label',
+    prefix: '',
+  },
+  revoke: { symbol: 'lock.fill', color: 'blue', text: 'label', prefix: '' },
+} as const;
 
-export function SimulationNoChangesDetected() {
+/**
+ * Shows the transaction outcome even if individual assets lack metadata.
+ */
+export function SimulationOverview({
+  preview,
+  target,
+}: {
+  preview: PreviewResult;
+  target?: SigningTarget;
+}) {
+  const pending = useShowSpinner(!preview);
+
+  if (preview === 'unavailable') return <Notice title="unavailable" />;
+  if (preview === 'reverted') {
+    return (
+      <Stack space="12px">
+        <Notice title="likely_to_fail" />
+        <Text size="12pt" weight="semibold" color="labelSecondary">
+          {i18n.t('simulation.failed_to_simulate')}
+        </Text>
+      </Stack>
+    );
+  }
+
+  if (pending || !preview) return <Notice title="loading" />;
+  if (!preview.rows.length) return <Notice title="no_changes" />;
+
   return (
-    <Inline space="8px" alignVertical="center">
-      <Symbol
-        symbol="waveform.badge.magnifyingglass"
-        color="labelTertiary"
-        size={16}
-        weight="medium"
-      />
-      <Text size="14pt" weight="semibold" color="labelTertiary">
-        {i18n.t('simulation.no_changes')}
-      </Text>
-    </Inline>
+    <Stack space="16px">
+      <Notice title="title" />
+      {preview.rows.map((row, index) => {
+        const { asset } = row.effect;
+        const name =
+          asset.kind === 'collection' &&
+          asset.address.toLowerCase() === target?.address.toLowerCase()
+            ? target.name
+            : undefined;
+        return <TransactionRow key={index} row={row} contractName={name} />;
+      })}
+    </Stack>
   );
 }
 
-const { format: formatNumber } = createNumberFormatter({
-  notation: 'compact',
-});
-
-function SimulatedChangeRow({
-  asset,
-  quantity,
-  symbol,
-  color,
-  label,
+/**
+ * Only a recognized, verified signed permission has an approval summary.
+ */
+export function MessagePreview({
+  id,
+  chainId,
+  message,
 }: {
-  asset: TransactionSimulation['in'][0]['asset'];
-  // eslint-disable-next-line @typescript-eslint/ban-types
-  quantity: (string & {}) | 'UNLIMITED';
-  symbol: ReactNode;
-  color: TextColor;
-  label: string;
+  id: number;
+  chainId?: number;
+  message: string;
 }) {
-  const { currentCurrency } = useCurrentCurrencyStore();
-  const changeAmount =
-    quantity === 'UNLIMITED'
-      ? Number.MAX_SAFE_INTEGER
-      : formatUnits(quantity, asset.decimals);
-  const { data: additionalAssetData } = useAssets({
-    assets: asset ? [{ address: asset.address, chainId: asset.chainId }] : [],
-    currency: currentCurrency,
-  });
-  const assetDataWithPrice = Object.values(additionalAssetData || {})?.[0];
-  const assetPrice = assetDataWithPrice?.price?.value;
+  const { approval, pending } = useSignedApproval(id, chainId, message);
+  const loading = useShowSpinner(pending);
+
+  if (loading) return <Notice title="loading" />;
+  if (!approval) return <Notice title="unavailable" />;
+
   return (
-    <Inline
-      wrap={true}
-      space="12px"
-      alignHorizontal="justify"
-      alignVertical="center"
-    >
-      <Inline wrap={false} space="12px" alignVertical="center">
-        {symbol}
-        <Text size="14pt" weight="bold" color="label">
-          {label}
-        </Text>
-        {quantity !== 'UNLIMITED' && !!assetPrice ? (
-          <Box marginLeft={'-4px'}>
-            <TextOverflow size="12pt" weight="bold" color="labelSecondary">
-              {
-                convertRawAmountToNativeDisplay(
-                  quantity,
-                  asset?.decimals || 18,
-                  assetPrice,
-                  currentCurrency,
-                )?.display
-              }
-            </TextOverflow>
-          </Box>
-        ) : null}
-      </Inline>
-      <Inline wrap={false} space="6px" alignVertical="center">
-        {asset?.type === 'nft' ? (
-          <NFTIcon asset={asset} size={16} />
+    <Stack space="16px">
+      <Notice title="event_row.approval_details" />
+      <EffectRow
+        content={getApprovalRow(approval.effect)}
+        icon={approval.icon}
+      />
+    </Stack>
+  );
+}
+
+function useShowSpinner(pending: boolean): boolean {
+  const [revealAt, setRevealAt] = useState(() =>
+    pending ? performance.now() + MIN_SIMULATING_MS : 0,
+  );
+
+  const waiting = !pending && performance.now() < revealAt;
+
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(
+      () => setRevealAt(0),
+      Math.max(0, revealAt - performance.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [revealAt, waiting]);
+
+  return pending || waiting;
+}
+
+type Title =
+  | 'title'
+  | 'event_row.approval_details'
+  | 'loading'
+  | 'unavailable'
+  | 'likely_to_fail'
+  | 'no_changes';
+
+function Notice({ title }: { title: Title }) {
+  const color =
+    title === 'likely_to_fail'
+      ? 'red'
+      : title === 'loading'
+      ? 'blue'
+      : 'labelTertiary';
+
+  return (
+    <div className={styles.label}>
+      <div className={styles.iconSlot}>
+        {title === 'loading' ? (
+          <Spinner size={16} color="blue" />
         ) : (
-          <CoinIcon
-            asset={asset}
-            size={14}
-            badgeSize={8}
-            badgePositionBottom={1.5}
-            badgePositionLeft={-4}
+          <Symbol
+            symbol={
+              title === 'likely_to_fail'
+                ? 'exclamationmark.triangle.fill'
+                : 'waveform.badge.magnifyingglass'
+            }
+            size={16}
+            weight="semibold"
+            color={color}
           />
         )}
-        <Inline wrap={false} space="4px" alignVertical="center">
-          <TextOverflow size="14pt" weight="bold" color={color}>
-            {quantity === 'UNLIMITED' || +changeAmount > 999e12 // say unlimited if more than 999T
-              ? i18n.t('approvals.unlimited')
-              : formatNumber(changeAmount)}{' '}
-          </TextOverflow>
-          <Text size="14pt" weight="bold" color={color}>
-            {asset.symbol}
-          </Text>
-        </Inline>
-      </Inline>
-    </Inline>
+      </div>
+      <Text size="14pt" weight="bold" color={color}>
+        {i18n.t(`simulation.${title}`)}
+      </Text>
+    </div>
   );
 }
 
-export function SimulationOverview({
-  simulation,
-  status,
-  error,
+function TransactionRow({
+  row: { effect, useDetails },
+  contractName,
 }: {
-  simulation: TransactionSimulation | undefined;
-  status: 'pending' | 'error' | 'success';
-  error: SimulationError | null;
+  row: SimulationRow;
+  contractName?: string;
 }) {
-  const isMalicious = simulation?.scanning.result !== 'OK';
+  const metadata = useDetails();
+  const currency = useCurrentCurrencyStore((s) => s.currentCurrency);
+  const content = getSimulationRowContent(
+    effect,
+    currency,
+    metadata,
+    contractName,
+  );
+  const nft = effect.asset.kind === 'nft' || effect.asset.kind === 'collection';
+
+  return <EffectRow content={content} icon={metadata.icon} nft={nft} />;
+}
+
+type EffectRowProps = {
+  content: RowContent;
+  icon?: string | null;
+  nft?: boolean;
+};
+
+function EffectRow(props: EffectRowProps) {
+  const { details } = props.content;
+  const body = (
+    <RowLabel content={props.content} icon={props.icon} nft={props.nft} />
+  );
+
+  if (!details) return body;
+
   return (
-    <>
-      {status === 'pending' && (
-        <Inline alignVertical="center" space="8px">
-          <Spinner size={16} color="blue" />
-          <Text size="14pt" weight="semibold" color="blue">
-            {i18n.t('simulation.loading')}
-          </Text>
-        </Inline>
-      )}
+    <Box
+      as="button"
+      width="full"
+      onClick={() =>
+        triggerAlert({
+          text: i18n.t('simulation.event_row.approval_details'),
+          description: (
+            <span style={{ whiteSpace: 'pre-wrap', userSelect: 'text' }}>
+              {details()}
+            </span>
+          ),
+        })
+      }
+    >
+      {body}
+    </Box>
+  );
+}
 
-      {status === 'error' && (
-        <Inline alignVertical="center" space="8px">
-          <Symbol symbol="xmark.circle" size={16} color="red" weight="bold" />
-          <Text size="14pt" weight="semibold" color="red">
-            {error === 'REVERT'
-              ? i18n.t('simulation.reverted')
-              : i18n.t('simulation.error')}
-          </Text>
-        </Inline>
-      )}
+function RowLabel({ content, icon, nft }: EffectRowProps) {
+  if (content.type === 'unavailable') {
+    return (
+      <TextOverflow color="labelTertiary" size="14pt" weight="semibold">
+        {content.label}
+      </TextOverflow>
+    );
+  }
 
-      {status === 'success' &&
-        (!simulation?.hasChanges ? (
-          <SimulationNoChangesDetected />
-        ) : (
-          <Stack space="14px">
-            {simulation.out.map(({ asset, quantity }, i) => (
-              <SimulatedChangeRow
-                key={`${asset.address}${i}`}
-                asset={asset}
-                quantity={quantity}
-                color="red"
-                symbol={
-                  <Symbol
-                    size={14}
-                    symbol="arrow.up.circle.fill"
-                    weight="bold"
-                    color="red"
-                  />
-                }
-                label={i18n.t('simulation.sent')}
-              />
-            ))}
-            {simulation.in.map(({ asset, quantity }, i) => (
-              <SimulatedChangeRow
-                key={`${asset.address}${i}`}
-                asset={asset}
-                quantity={quantity}
-                color="green"
-                symbol={
-                  <Symbol
-                    size={14}
-                    symbol="arrow.down.circle.fill"
-                    weight="bold"
-                    color="green"
-                  />
-                }
-                label={i18n.t('simulation.received')}
-              />
-            ))}
-            {simulation?.approvals?.map(({ asset, quantityAllowed }, i) => (
-              <SimulatedChangeRow
-                key={`${asset.address}${i}`}
-                asset={asset}
-                quantity={quantityAllowed}
-                color="label"
-                symbol={
-                  <Symbol
-                    size={14}
-                    symbol="checkmark.seal.fill"
-                    weight="bold"
-                    color={isMalicious ? 'red' : 'blue'}
-                  />
-                }
-                label={i18n.t('simulation.approved')}
-              />
-            ))}
-          </Stack>
-        ))}
-    </>
+  const event = events[content.type];
+  const action =
+    content.action ?? i18n.t(`simulation.event_row.types.${content.type}`);
+
+  return (
+    <div className={styles.row}>
+      <div className={styles.label}>
+        <div className={styles.iconSlot}>
+          <Symbol
+            symbol={event.symbol}
+            color={event.color}
+            size={16}
+            weight="bold"
+          />
+        </div>
+        <Box
+          display="flex"
+          gap="6px"
+          alignItems={content.expiryBadge ? 'center' : 'flex-end'}
+        >
+          <Text size="14pt" weight="bold" color="label">
+            {action}
+          </Text>
+          {content.convertedValue && (
+            <div className={styles.reveal}>
+              <Text size="12pt" weight="bold" color="labelTertiary">
+                {content.convertedValue}
+              </Text>
+            </div>
+          )}
+          {content.expiryBadge && <Tag>{content.expiryBadge}</Tag>}
+        </Box>
+      </div>
+      <div className={styles.asset}>
+        <div className={styles.iconSlot}>
+          {icon && (
+            <img
+              className={styles.reveal}
+              src={iconSource(icon)}
+              alt=""
+              width={ICON_SIZE}
+              height={ICON_SIZE}
+              style={{ borderRadius: nft ? 4 : '50%' }}
+            />
+          )}
+        </div>
+        <div
+          key={content.label}
+          className={styles.reveal}
+          style={{ minWidth: 0 }}
+        >
+          <TextOverflow size="14pt" weight="bold" color={event.text}>
+            {event.prefix}
+            {content.label}
+          </TextOverflow>
+        </div>
+      </div>
+    </div>
   );
 }
