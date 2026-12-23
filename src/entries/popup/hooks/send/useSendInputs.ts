@@ -21,8 +21,9 @@ import {
  * Largest raw amount of `asset` that can be sent. For the native asset the
  * selected gas fee is reserved. That fee is gasLimit * maxFeePerGas (gasPrice
  * on legacy chains) where gasLimit comes from estimateGasWithPadding, the same
- * function the submit path uses for the signed gas limit, so
- * max + signedGasLimit * maxFeePerGas <= balance.
+ * function the submit path uses for the signed gas limit. The fee can still
+ * move before signing, so the submit recomputes a max native amount from the
+ * signed gas (sendTransaction's maxNativeBalance).
  */
 export const getMaxSendableRawAmount = ({
   balanceRawAmount,
@@ -50,6 +51,13 @@ export const useSendInputs = ({
   const [independentField, setIndependentField] = useState<'native' | 'asset'>(
     'asset',
   );
+  // What the last Max press set. The amount stays "max" until it is edited or
+  // the asset or field changes, so the submit can recompute it from the signed gas.
+  const [maxAmountSet, setMaxAmountSet] = useState<{
+    assetUniqueId?: string;
+    field: 'native' | 'asset';
+    amount: string;
+  }>();
 
   const dependentAmountDisplay = useMemo(() => {
     if (independentField === 'asset') {
@@ -189,16 +197,28 @@ export const useSendInputs = ({
 
     setIndependentAmount(newValue);
     setInputValue(newValue);
+    setMaxAmountSet({
+      assetUniqueId: asset?.uniqueId,
+      field: independentField,
+      amount: newValue,
+    });
   }, [
     asset?.balance?.amount,
     asset?.decimals,
     asset?.isNativeAsset,
     asset?.price?.value,
+    asset?.uniqueId,
     currentCurrency,
     independentField,
     selectedGas,
     setInputValue,
   ]);
+
+  const isMaxAmount =
+    !!maxAmountSet &&
+    maxAmountSet.assetUniqueId === asset?.uniqueId &&
+    maxAmountSet.field === independentField &&
+    maxAmountSet.amount === independentAmount;
 
   return {
     assetAmount,
@@ -209,6 +229,7 @@ export const useSendInputs = ({
     dependentAmountDisplay,
     independentAmountDisplay,
     setMaxAssetAmount,
+    isMaxAmount,
     setIndependentAmount,
     setIndependentField,
     switchIndependentField,

@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { useNetworkStore } from '~/core/state/networks/networks';
 import { ChainId } from '~/core/types/chains';
 
-import { estimateGasWithPadding } from './gas';
+import { estimateGasWithPadding, getMaxNativeValueForSignedGas } from './gas';
 
 const FROM = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const TO = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
@@ -31,26 +31,7 @@ const mockProvider = ({
 };
 
 describe('estimateGasWithPadding', () => {
-  test('estimates an ETH transfer to an address without code instead of returning 21000', async () => {
-    const { provider, asProvider } = mockProvider();
-
-    const gasLimit = await estimateGasWithPadding({
-      transactionRequest: {
-        from: FROM,
-        to: TO,
-        value: '0x2386f26fc10000',
-        data: '0x',
-        chainId: ChainId.mainnet,
-      },
-      provider: asProvider,
-    });
-
-    expect(provider.estimateGas).toHaveBeenCalledTimes(1);
-    // 204,600 * 1.1
-    expect(gasLimit).toBe('225060');
-  });
-
-  test('estimates a value transfer with no data field', async () => {
+  test('estimates an ETH transfer without data instead of returning 21000', async () => {
     const { provider, asProvider } = mockProvider();
 
     const gasLimit = await estimateGasWithPadding({
@@ -143,5 +124,63 @@ describe('estimateGasWithPadding', () => {
     });
 
     expect(gasLimit).toBeNull();
+  });
+});
+
+describe('getMaxNativeValueForSignedGas', () => {
+  const BALANCE = '10000000000000000';
+  // 20 gwei
+  const FEE_PER_GAS = '0x4a817c800';
+
+  test('reserves the signed gas limit times the fee per gas', () => {
+    const value = getMaxNativeValueForSignedGas({
+      value: BALANCE,
+      balance: BALANCE,
+      gasLimit: '225060',
+      feePerGas: FEE_PER_GAS,
+    });
+
+    expect(value).toBe(
+      BigNumber.from(BALANCE)
+        .sub(BigNumber.from('225060').mul(FEE_PER_GAS))
+        .toString(),
+    );
+  });
+
+  test('reserves the selected fee when it is larger (OP-stack L1 fee)', () => {
+    const signedFee = BigNumber.from('225060').mul(FEE_PER_GAS);
+    const reservedGasFee = signedFee.add('1000000000000').toString();
+
+    expect(
+      getMaxNativeValueForSignedGas({
+        value: BALANCE,
+        balance: BALANCE,
+        gasLimit: '225060',
+        feePerGas: FEE_PER_GAS,
+        reservedGasFee,
+      }),
+    ).toBe(BigNumber.from(BALANCE).sub(reservedGasFee).toString());
+  });
+
+  test('never goes above the confirmed value', () => {
+    expect(
+      getMaxNativeValueForSignedGas({
+        value: '0x1',
+        balance: BALANCE,
+        gasLimit: '21000',
+        feePerGas: FEE_PER_GAS,
+      }),
+    ).toBe('1');
+  });
+
+  test('throws when the balance does not cover the gas', () => {
+    expect(() =>
+      getMaxNativeValueForSignedGas({
+        value: '1',
+        balance: '1000',
+        gasLimit: '225060',
+        feePerGas: FEE_PER_GAS,
+      }),
+    ).toThrow('insufficient funds for gas');
   });
 });

@@ -3,7 +3,10 @@ import {
   Provider,
   TransactionRequest,
 } from '@ethersproject/abstract-provider';
-import { BigNumber as EthersBigNumber } from '@ethersproject/bignumber';
+import {
+  BigNumber as EthersBigNumber,
+  BigNumberish as EthersBigNumberish,
+} from '@ethersproject/bignumber';
 import { Contract, ContractInterface } from '@ethersproject/contracts';
 import { serialize } from '@ethersproject/transactions';
 import BigNumber from 'bignumber.js';
@@ -476,10 +479,10 @@ const getChainWaitTime = (chainId: ChainId) => {
   }
 };
 
-const isEmptyCallData = (data?: TransactionRequest['data']) =>
+export const isEmptyCallData = (data?: TransactionRequest['data']) =>
   !data || data === '0x';
 
-const isZeroValue = (value?: TransactionRequest['value']) => {
+export const isZeroValue = (value?: TransactionRequest['value']) => {
   if (value === undefined || value === null || value === '' || value === '0x')
     return true;
   try {
@@ -567,6 +570,41 @@ export const estimateGasWithPadding = async ({
     logger.error(new RainbowError(`estimateGasWithPadding error: ${error}`));
     return null;
   }
+};
+
+/**
+ * Native value for a "send max", computed when signing from the gas limit and
+ * fee per gas that are actually signed. The node only accepts the transaction
+ * if value + gasLimit * maxFeePerGas (gasPrice on legacy chains) fits in the
+ * balance, and the max amount frozen when the user pressed Max goes stale if
+ * the estimate or the fee moved since. `reservedGasFee` is the selected fee the
+ * UI shows; it can include more than gasLimit * feePerGas (the OP-stack L1
+ * security fee), so the larger of the two is reserved. The result never goes
+ * above `value`, the amount the user confirmed.
+ */
+export const getMaxNativeValueForSignedGas = ({
+  value,
+  balance,
+  gasLimit,
+  feePerGas,
+  reservedGasFee,
+}: {
+  value: EthersBigNumberish;
+  balance: EthersBigNumberish;
+  gasLimit: EthersBigNumberish;
+  feePerGas: EthersBigNumberish;
+  /** Decimal wei string, as in GasFeeParams.gasFee.amount. */
+  reservedGasFee?: string;
+}): string => {
+  const toBN = (n: EthersBigNumberish) =>
+    new BigNumber(EthersBigNumber.from(n).toString());
+  const signedGasFee = toBN(gasLimit).times(toBN(feePerGas));
+  const gasFee = BigNumber.max(signedGasFee, reservedGasFee || 0);
+  const available = toBN(balance).minus(gasFee);
+  if (!available.gt(0)) {
+    throw new Error('insufficient funds for gas');
+  }
+  return BigNumber.min(available, toBN(value)).toFixed(0, BigNumber.ROUND_DOWN);
 };
 
 export const calculateL1FeeOptimism = async ({
