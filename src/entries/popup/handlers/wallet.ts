@@ -31,7 +31,10 @@ import {
 } from '~/core/types/messageSigning';
 import { ExecuteRapResponse } from '~/core/types/transactions';
 import { hasPreviousTransactions } from '~/core/utils/ethereum';
-import { estimateGasWithPadding } from '~/core/utils/gas';
+import {
+  estimateGasWithPadding,
+  getMaxNativeValueForSignedGas,
+} from '~/core/utils/gas';
 import { toHex, toHexOrUndefined } from '~/core/utils/hex';
 import { getNextNonce } from '~/core/utils/transactions';
 import { getProvider } from '~/core/viem/clientToProvider';
@@ -91,6 +94,16 @@ export const signTransactionFromHW = async (
 
 export const sendTransaction = async (
   transactionRequest: TransactionRequest,
+  {
+    maxNativeBalance,
+  }: {
+    /**
+     * Raw native balance when sending the max of the native asset. The value is
+     * then recomputed from the signed gas limit and fee so that value + fee
+     * fits in this balance (see getMaxNativeValueForSignedGas).
+     */
+    maxNativeBalance?: string;
+  } = {},
 ): Promise<TransactionResponse> => {
   const { selectedGas } = useGasStore.getState();
   const provider = getProvider({
@@ -121,13 +134,26 @@ export const sendTransaction = async (
       (selectedGas.transactionGasParams as TransactionLegacyGasParams).gasPrice,
   };
 
+  const feePerGas =
+    transactionGasParams.maxFeePerGas || transactionGasParams.gasPrice;
+  const value =
+    maxNativeBalance !== undefined &&
+    gasLimit &&
+    feePerGas &&
+    transactionRequest?.value !== undefined
+      ? getMaxNativeValueForSignedGas({
+          value: transactionRequest.value,
+          balance: maxNativeBalance,
+          gasLimit,
+          feePerGas,
+          reservedGasFee: selectedGas.gasFee?.amount,
+        })
+      : transactionRequest?.value;
+
   const params = {
     ...transactionRequest,
     gasLimit: toHex(gasLimit || '0'),
-    value:
-      transactionRequest?.value === undefined
-        ? undefined
-        : toHex(transactionRequest.value),
+    value: value === undefined ? undefined : toHex(value),
     nonce: Number(toHex(nonce)),
     maxFeePerGas: toHexOrUndefined(transactionGasParams.maxFeePerGas),
     maxPriorityFeePerGas: toHexOrUndefined(

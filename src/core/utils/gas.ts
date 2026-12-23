@@ -3,6 +3,10 @@ import {
   Provider,
   TransactionRequest,
 } from '@ethersproject/abstract-provider';
+import {
+  BigNumber as EthersBigNumber,
+  BigNumberish as EthersBigNumberish,
+} from '@ethersproject/bignumber';
 import { Contract, ContractInterface } from '@ethersproject/contracts';
 import { serialize } from '@ethersproject/transactions';
 import BigNumber from 'bignumber.js';
@@ -475,18 +479,16 @@ const getChainWaitTime = (chainId: ChainId) => {
   }
 };
 
-export const estimateGas = async ({
-  transactionRequest,
-  provider,
-}: {
-  transactionRequest: TransactionRequest;
-  provider: Provider;
-}) => {
+export const isEmptyCallData = (data?: TransactionRequest['data']) =>
+  !data || data === '0x';
+
+export const isZeroValue = (value?: TransactionRequest['value']) => {
+  if (value === undefined || value === null || value === '' || value === '0x')
+    return true;
   try {
-    const gasLimit = await provider?.estimateGas(transactionRequest);
-    return gasLimit?.toString() ?? null;
-  } catch (error) {
-    return null;
+    return EthersBigNumber.from(value).isZero();
+  } catch {
+    return false;
   }
 };
 
@@ -512,14 +514,19 @@ export const estimateGasWithPadding = async ({
     // works as intended and returns the gas limit.
     const { gasLimit } = await (provider.getBlock as () => Promise<Block>)();
 
-    const { to, data } = txPayloadToEstimate;
+    const { to, data, value } = txPayloadToEstimate;
 
-    // 1 - Check if the receiver is a contract
+    // 1 - Check if the receiver has code (a contract or an EIP-7702 delegated EOA)
     const code = to ? await provider.getCode(to) : undefined;
-    // 2 - if it's not a contract AND it doesn't have any data use the default gas limit
+    // 2 - Only skip estimation for a 0-value call without data to an address
+    // without code: its cost is always the base 21000. A value transfer must be
+    // estimated: since Glamsterdam (EIP-2780 / EIP-8037) sending ETH to a
+    // non-existent account costs ~204,600 gas, not 21000.
     if (
-      (!contractCallEstimateGas && !to && !data) ||
-      (to && !data && (!code || code === '0x'))
+      to &&
+      isEmptyCallData(data) &&
+      isZeroValue(value) &&
+      (!code || code === '0x')
     ) {
       const chainGasUnits = useNetworkStore
         .getState()
@@ -563,6 +570,41 @@ export const estimateGasWithPadding = async ({
     logger.error(new RainbowError(`estimateGasWithPadding error: ${error}`));
     return null;
   }
+};
+
+/**
+ * Native value for a "send max", computed when signing from the gas limit and
+ * fee per gas that are actually signed. The node only accepts the transaction
+ * if value + gasLimit * maxFeePerGas (gasPrice on legacy chains) fits in the
+ * balance, and the max amount frozen when the user pressed Max goes stale if
+ * the estimate or the fee moved since. `reservedGasFee` is the selected fee the
+ * UI shows; it can include more than gasLimit * feePerGas (the OP-stack L1
+ * security fee), so the larger of the two is reserved. The result never goes
+ * above `value`, the amount the user confirmed.
+ */
+export const getMaxNativeValueForSignedGas = ({
+  value,
+  balance,
+  gasLimit,
+  feePerGas,
+  reservedGasFee,
+}: {
+  value: EthersBigNumberish;
+  balance: EthersBigNumberish;
+  gasLimit: EthersBigNumberish;
+  feePerGas: EthersBigNumberish;
+  /** Decimal wei string, as in GasFeeParams.gasFee.amount. */
+  reservedGasFee?: string;
+}): string => {
+  const toBN = (n: EthersBigNumberish) =>
+    new BigNumber(EthersBigNumber.from(n).toString());
+  const signedGasFee = toBN(gasLimit).times(toBN(feePerGas));
+  const gasFee = BigNumber.max(signedGasFee, reservedGasFee || 0);
+  const available = toBN(balance).minus(gasFee);
+  if (!available.gt(0)) {
+    throw new Error('insufficient funds for gas');
+  }
+  return BigNumber.min(available, toBN(value)).toFixed(0, BigNumber.ROUND_DOWN);
 };
 
 export const calculateL1FeeOptimism = async ({
