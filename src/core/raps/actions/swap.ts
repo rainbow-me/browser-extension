@@ -105,11 +105,15 @@ export const estimateSwapGasLimit = async ({
         paddingFactor: WRAP_GAS_PADDING,
       });
 
+      // String(undefined) is truthy, so check the quote's limit before
+      // converting it
       return (
-        gasLimit || String(quote?.defaultGasLimit) || String(default_estimate)
+        gasLimit ||
+        quote?.defaultGasLimit?.toString() ||
+        String(default_estimate)
       );
     } catch (e) {
-      return String(quote?.defaultGasLimit) || String(default_estimate);
+      return quote?.defaultGasLimit?.toString() || String(default_estimate);
     }
     // Swap
   } else {
