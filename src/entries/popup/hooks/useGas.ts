@@ -39,6 +39,7 @@ const useGas = ({
   transactionRequest,
   enabled,
   additionalTime,
+  requireEstimatedGasLimit = false,
 }: {
   chainId: ChainId;
   address?: Address;
@@ -47,6 +48,8 @@ const useGas = ({
   transactionRequest: TransactionRequest | null;
   enabled?: boolean;
   additionalTime?: number;
+  /** Show the loading fee state instead of a fee based on a default gas limit while there is no estimate. */
+  requireEstimatedGasLimit?: boolean;
 }) => {
   const { currentCurrency } = useCurrentCurrencyStore();
   const { data: gasData, isLoading } = useGasData({ chainId });
@@ -352,7 +355,8 @@ const useGas = ({
     gasFeeParamsBySpeed,
     setSelectedSpeed,
     selectedSpeed,
-    isLoading,
+    isLoading:
+      isLoading || (requireEstimatedGasLimit && !debouncedEstimatedGasLimit),
     setCustomMaxBaseFee,
     setCustomMaxPriorityFee,
     setCustomGasPrice,
@@ -389,7 +393,7 @@ export const useTransactionGas = ({
     { enabled: useRpcEstimate },
   );
   const estimatedGasLimit = useRpcEstimate
-    ? rpcEstimatedGasLimit
+    ? rpcEstimatedGasLimit ?? undefined
     : simulatedGasLimit;
   return useGas({
     chainId,
@@ -398,6 +402,7 @@ export const useTransactionGas = ({
     estimatedGasLimit,
     transactionRequest,
     enabled: true,
+    requireEstimatedGasLimit: true,
   });
 };
 

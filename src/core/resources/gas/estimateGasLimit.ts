@@ -8,9 +8,8 @@ import {
   createQueryKey,
   queryClient,
 } from '~/core/react-query';
-import { useNetworkStore } from '~/core/state/networks/networks';
 import { ChainId } from '~/core/types/chains';
-import { estimateGas } from '~/core/utils/gas';
+import { estimateGasWithPadding } from '~/core/utils/gas';
 import { getProvider } from '~/core/viem/clientToProvider';
 
 // ///////////////////////////////////////////////
@@ -48,21 +47,13 @@ async function estimateGasLimitQueryFunction({
   queryKey: [{ chainId, transactionRequest }],
 }: QueryFunctionArgs<typeof estimateGasLimitQueryKey>) {
   const provider = getProvider({ chainId });
-  const gasLimit = await estimateGas({
+  // Same padded estimate the submit path signs (handlers/wallet.ts), so the
+  // displayed fee and the Max reservation match the signed gas limit.
+  // No hard-coded fallback: a failed estimate shows the unknown fee state.
+  return estimateGasWithPadding({
     transactionRequest,
     provider,
   });
-
-  if (!gasLimit) {
-    const chainGasUnits = useNetworkStore.getState().getChainGasUnits(chainId);
-    if (chainId === ChainId.arbitrum) {
-      return `${chainGasUnits.basic.eoaTransfer}`;
-    }
-    return transactionRequest?.data === '0x'
-      ? `${chainGasUnits.basic.eoaTransfer}`
-      : `${chainGasUnits.basic.tokenTransfer}`;
-  }
-  return gasLimit;
 }
 
 type EstimateGasLimitResult = QueryFunctionResult<
