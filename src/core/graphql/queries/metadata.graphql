@@ -217,3 +217,30 @@ query externalToken($address: String!, $chainId: Int!, $currency: String) {
     symbol
   }
 }
+
+query signingToken($address: String!, $chainId: Int!) {
+  token(address: $address, chainID: $chainId) {
+    symbol
+    decimals
+    iconUrl
+  }
+}
+
+query signingContractDetails(
+  $chainID: Int!
+  $address: String!
+  $selector: String!
+  $hasSelector: Boolean!
+) {
+  contract(chainID: $chainID, address: $address) {
+    name
+    iconURL
+    typeLabel
+    sourceCodeVerified
+    created
+  }
+  contractFunction(chainID: $chainID, address: $address, hex: $selector)
+    @include(if: $hasSelector) {
+    humanText
+  }
+}

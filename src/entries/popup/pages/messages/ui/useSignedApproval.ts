@@ -1,11 +1,8 @@
 import { type QueriesOptions, useQueries } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
-import { metadataRequester } from '~/core/graphql';
-import {
-  type SigningTokenQuery,
-  signingToken,
-} from '~/core/graphql/queries/signing';
+import { metadataClient } from '~/core/graphql';
+import type { SigningTokenQuery } from '~/core/graphql/__generated__/metadata';
 import { getPermit2Limit, verifyPermit2 } from '~/core/simulation/permit2';
 import { withSimulationRpc } from '~/core/simulation/rpc';
 import { displaySymbol } from '~/core/simulation/tokenDisplay';
@@ -64,9 +61,7 @@ export function useSignedApproval(
       {
         queryKey: ['signingToken', variables],
         queryFn: ({ signal }) =>
-          metadataRequester<SigningTokenQuery>(signingToken, variables, {
-            signal,
-          }),
+          metadataClient.signingToken(variables, { signal }),
       },
     ];
   }, [chain, chainId, id, message]);

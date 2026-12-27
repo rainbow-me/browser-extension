@@ -2,12 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { type Address, isAddress } from 'viem';
 
-import { metadataRequester } from '~/core/graphql';
-import { VerificationStatus } from '~/core/graphql/__generated__/metadata';
+import { metadataClient } from '~/core/graphql';
 import {
   type SigningContractDetailsQuery,
-  signingContractDetails,
-} from '~/core/graphql/queries/signing';
+  VerificationStatus,
+} from '~/core/graphql/__generated__/metadata';
 import type { ChainId } from '~/core/types/chains';
 
 import {
@@ -62,11 +61,7 @@ export function useSigningTarget(
       enabled: !!variables,
       queryFn: variables
         ? ({ signal }) =>
-            metadataRequester<SigningContractDetailsQuery>(
-              signingContractDetails,
-              variables,
-              { signal },
-            )
+            metadataClient.signingContractDetails(variables, { signal })
         : undefined,
     },
     signingClient,

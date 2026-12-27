@@ -1539,6 +1539,24 @@ export type ExternalTokenQueryVariables = Exact<{
 
 export type ExternalTokenQuery = { __typename?: 'Query', token?: { __typename?: 'Token', decimals: number, iconUrl?: string | null, name: string, networks: any, symbol: string, price: { __typename?: 'TokenPrice', relativeChange24h?: number | null, value?: number | null } } | null };
 
+export type SigningTokenQueryVariables = Exact<{
+  address: Scalars['String'];
+  chainId: Scalars['Int'];
+}>;
+
+
+export type SigningTokenQuery = { __typename?: 'Query', token?: { __typename?: 'Token', symbol: string, decimals: number, iconUrl?: string | null } | null };
+
+export type SigningContractDetailsQueryVariables = Exact<{
+  chainID: Scalars['Int'];
+  address: Scalars['String'];
+  selector: Scalars['String'];
+  hasSelector: Scalars['Boolean'];
+}>;
+
+
+export type SigningContractDetailsQuery = { __typename?: 'Query', contract?: { __typename?: 'Contract', name: string, iconURL: string, typeLabel: string, sourceCodeVerified?: boolean | null, created?: any | null } | null, contractFunction?: { __typename?: 'ContractFunction', humanText: string } | null };
+
 export const AssetFragmentDoc = gql`
     fragment asset on TransactionSimulationAsset {
   assetCode
@@ -1754,6 +1772,29 @@ export const ExternalTokenDocument = gql`
   }
 }
     `;
+export const SigningTokenDocument = gql`
+    query signingToken($address: String!, $chainId: Int!) {
+  token(address: $address, chainID: $chainId) {
+    symbol
+    decimals
+    iconUrl
+  }
+}
+    `;
+export const SigningContractDetailsDocument = gql`
+    query signingContractDetails($chainID: Int!, $address: String!, $selector: String!, $hasSelector: Boolean!) {
+  contract(chainID: $chainID, address: $address) {
+    name
+    iconURL
+    typeLabel
+    sourceCodeVerified
+    created
+  }
+  contractFunction(chainID: $chainID, address: $address, hex: $selector) @include(if: $hasSelector) {
+    humanText
+  }
+}
+    `;
 export type Requester<C = {}, E = unknown> = <R, V>(doc: DocumentNode, vars?: V, options?: C) => Promise<R> | AsyncIterable<R>
 export function getSdk<C, E>(requester: Requester<C, E>) {
   return {
@@ -1780,6 +1821,12 @@ export function getSdk<C, E>(requester: Requester<C, E>) {
     },
     externalToken(variables: ExternalTokenQueryVariables, options?: C): Promise<ExternalTokenQuery> {
       return requester<ExternalTokenQuery, ExternalTokenQueryVariables>(ExternalTokenDocument, variables, options) as Promise<ExternalTokenQuery>;
+    },
+    signingToken(variables: SigningTokenQueryVariables, options?: C): Promise<SigningTokenQuery> {
+      return requester<SigningTokenQuery, SigningTokenQueryVariables>(SigningTokenDocument, variables, options) as Promise<SigningTokenQuery>;
+    },
+    signingContractDetails(variables: SigningContractDetailsQueryVariables, options?: C): Promise<SigningContractDetailsQuery> {
+      return requester<SigningContractDetailsQuery, SigningContractDetailsQueryVariables>(SigningContractDetailsDocument, variables, options) as Promise<SigningContractDetailsQuery>;
     }
   };
 }
