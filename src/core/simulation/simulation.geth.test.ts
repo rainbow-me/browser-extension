@@ -1,5 +1,6 @@
 import * as TransactionRequest from 'ox/TransactionRequest';
 import {
+  concatHex,
   createPublicClient,
   encodeDeployData,
   getContractAddress,
@@ -17,6 +18,8 @@ import type { SimulationTransaction } from './types';
 
 const rpcUrl = process.env.SIMULATION_GETH_RPC_URL ?? '';
 const wallet = '0x0000000000000000000000000000000000000011';
+const delegate = '0x0000000000000000000000000000000000000022';
+const delegation = concatHex(['0xef0100', delegate]);
 const nativeAsset = { symbol: 'ETH', decimals: 18 };
 const fetchFromNode = globalThis.fetch;
 
@@ -37,77 +40,86 @@ const refusedMint = {
 describe.skipIf(!rpcUrl)('simulation on a fork-free Geth', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('creates the token at the sender’s original nonce and measures it at the pinned parent', async () => {
-    const client = createPublicClient({ transport: http(rpcUrl) });
-    const parent = await client.getBlock();
-    const [child] = await client.simulateBlocks({
-      blockNumber: parent.number,
-      blocks: [{ calls: [] }],
-    });
-    const address = getContractAddress({
-      from: wallet,
-      nonce: 0n,
-    }).toLowerCase();
+  it.each([undefined, delegation])(
+    'pins execution and balance reads with sender code %s',
+    async (senderCode) => {
+      const client = createPublicClient({ transport: http(rpcUrl) });
+      const parent = await client.getBlock();
+      const [child] = await client.simulateBlocks({
+        blockNumber: parent.number,
+        blocks: [{ calls: [] }],
+      });
+      const address = getContractAddress({
+        from: wallet,
+        nonce: 0n,
+      }).toLowerCase();
 
-    const requests: unknown[] = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const request = new Request(input, init);
-      requests.push(await request.clone().json());
-      return fetchFromNode(request);
-    });
+      const requests: unknown[] = [];
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const request = new Request(input, init);
+        requests.push(await request.clone().json());
+        return fetchFromNode(request);
+      });
 
-    const result = await simulateTransaction({
-      transaction: mint,
-      rpcUrl,
-      nativeAsset,
-    });
+      const result = await simulateTransaction({
+        transaction: mint,
+        senderCode,
+        rpcUrl,
+        nativeAsset,
+      });
 
-    expect(result).toMatchObject({
-      status: 'success',
-      blockHash: parent.hash,
-      effects: [
-        {
-          action: 'receive',
-          asset: { kind: 'token', address, label: address },
-          quantity: { value: '7', unit: 'base' },
-        },
-      ],
-    });
-
-    const original = TransactionRequest.toRpc(mint);
-    const reader = expect.objectContaining({
-      from: wallet,
-      data: expect.stringContaining(contractReaderBytecode),
-    });
-    const pinnedSimulation = (calls: unknown[], traceTransfers = false) =>
-      expect.objectContaining({
-        method: 'eth_simulateV1',
-        params: [
-          expect.objectContaining({
-            blockStateCalls: [
-              traceTransfers
-                ? { calls }
-                : { calls, blockOverrides: { time: toHex(child.timestamp) } },
-            ],
-            traceTransfers,
-          }),
-          parent.hash,
+      expect(result).toMatchObject({
+        status: 'success',
+        blockHash: parent.hash,
+        effects: [
+          {
+            action: 'receive',
+            asset: { kind: 'token', address, label: address },
+            quantity: { value: '7', unit: 'base' },
+          },
         ],
       });
 
-    expect(requests).toHaveLength(4);
-    expect(requests).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          method: 'eth_getBlockByNumber',
-          params: ['latest', false],
-        }),
-        pinnedSimulation([original], true),
-        pinnedSimulation([reader]),
-        pinnedSimulation([original, reader]),
-      ]),
-    );
-  });
+      const stateOverrides = senderCode
+        ? { [wallet]: { code: senderCode } }
+        : undefined;
+      const original = TransactionRequest.toRpc(mint);
+      const reader = expect.objectContaining({
+        from: wallet,
+        data: expect.stringContaining(contractReaderBytecode),
+      });
+
+      const pinnedSimulation = (calls: unknown[], traceTransfers = false) => {
+        const blockOverrides = traceTransfers
+          ? undefined
+          : { time: toHex(child.timestamp) };
+
+        return expect.objectContaining({
+          method: 'eth_simulateV1',
+          params: [
+            expect.objectContaining({
+              blockStateCalls: [{ calls, stateOverrides, blockOverrides }],
+              traceTransfers,
+            }),
+            parent.hash,
+          ],
+        });
+      };
+
+      expect(requests).toHaveLength(4);
+      expect(requests).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            method: 'eth_getBlockByNumber',
+            params: ['latest', false],
+          }),
+          pinnedSimulation([original], true),
+          pinnedSimulation([reader]),
+          pinnedSimulation([original, reader]),
+        ]),
+      );
+    },
+  );
 
   it('returns the constructor’s revert data without effects', async () => {
     const result = await simulateTransaction({
