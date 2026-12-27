@@ -56,7 +56,6 @@ import {
 } from '../OverflowGradient.css';
 import { SimulationOverview } from '../Simulation';
 import { CopyButton, TabContent, Tabs } from '../Tabs';
-import { getTransferRecipient } from '../data/requestPayload';
 import type { PreviewResult } from '../ui/signingPreviewQueries';
 import { type SigningTarget, useSigningTarget } from '../ui/useSigningTarget';
 import { useHasEnoughGas } from '../useHasEnoughGas';
@@ -171,15 +170,15 @@ const verificationLabels = {
 
 const TransactionDetails = memo(function TransactionDetails({
   target,
-  recipient,
   session,
 }: {
   target?: SigningTarget;
-  recipient?: Address;
   session: { address: Address; chainId: ChainId };
 }) {
   const nonce = useNonceStore((s) => s.getNonce(session)?.currentNonce);
+
   const isContract = target?.type === 'contract';
+  const recipient = target?.transferRecipient;
   const status = target?.sourceCodeStatus;
 
   return (
@@ -413,7 +412,6 @@ function TransactionInfo({
             <TransactionDetails
               session={{ address: activeSession.address, chainId }}
               target={target}
-              recipient={getTransferRecipient(data)}
             />
           )}
         </Stack>

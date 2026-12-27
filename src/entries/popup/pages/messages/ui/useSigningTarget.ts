@@ -10,14 +10,18 @@ import {
 } from '~/core/graphql/queries/signing';
 import type { ChainId } from '~/core/types/chains';
 
-import { getFunctionSelector } from '../data/requestPayload';
+import {
+  getFunctionSelector,
+  getTransferRecipient,
+} from '../data/requestPayload';
 
 import { signingClient } from './signingPreviewQueries';
 
-/** The recipient identified by the signing request, with its available contract metadata. */
+/** The transaction destination and, for direct token transfers, the recipient. */
 export type SigningTarget = {
   address: Address;
   type: 'to' | 'contract';
+  transferRecipient?: Address;
   name?: string;
   iconUrl?: string;
   method?: string;
@@ -26,15 +30,22 @@ export type SigningTarget = {
 };
 
 /**
- * Resolves the recipient of a signing request. The address and four-byte selector
- * remain available if metadata is missing. Contract creation has no recipient.
+ * Identifies the destination and transfer recipient without waiting for
+ * contract metadata. Contract creation has no destination.
  */
 export function useSigningTarget(
   chainId: ChainId,
   to: unknown,
   calldata: unknown,
 ): SigningTarget | undefined {
-  const selector = useMemo(() => getFunctionSelector(calldata), [calldata]);
+  const { selector, transferRecipient } = useMemo(
+    () => ({
+      selector: getFunctionSelector(calldata),
+      transferRecipient: getTransferRecipient(calldata),
+    }),
+    [calldata],
+  );
+
   const variables =
     typeof to === 'string' && isAddress(to, { strict: false })
       ? {
@@ -64,9 +75,11 @@ export function useSigningTarget(
   if (!variables) return undefined;
 
   const contract = data?.contract;
+
   return {
     address: variables.address,
-    type: contract ? 'contract' : 'to',
+    type: contract || transferRecipient ? 'contract' : 'to',
+    transferRecipient,
     name: contract?.name,
     iconUrl: contract?.iconURL,
     method: data?.contractFunction?.humanText || selector,

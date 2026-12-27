@@ -72,9 +72,9 @@ export function getSimulationTransaction(
 }
 
 /**
- * A direct ERC-20 transfer records its token recipient rather than the contract as its destination.
+ * Returns the recipient encoded in a direct ERC-20 transfer.
  */
-export function getTransferRecipient(data: string): Address | undefined {
+export function getTransferRecipient(data: unknown): Address | undefined {
   if (!isHex(data) || data === '0x') return undefined;
   try {
     return decodeFunctionData({ abi: ERC20_TRANSFER_ABI, data }).args[0];
