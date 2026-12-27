@@ -1,6 +1,6 @@
 import EventEmitter from 'events';
 
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 import { i18n } from '~/core/languages';
 import { shortcuts } from '~/core/references/shortcuts';
@@ -15,7 +15,7 @@ interface AlertProps {
   actionText?: string;
   callback?: () => void;
   text: string;
-  description?: string;
+  description?: ReactNode;
   dismissText?: string;
 }
 
@@ -72,8 +72,9 @@ export const Alert = () => {
           key: shortcuts.global.CLOSE.display,
           type: 'alert.dismiss',
         });
-        onClose();
         e.preventDefault();
+        e.stopImmediatePropagation();
+        onClose();
       }
     },
   });

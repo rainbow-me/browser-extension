@@ -19,6 +19,7 @@ import {
   GasFeeParamsBySpeed,
   GasSpeed,
 } from '~/core/types/gas';
+import type { TransactionEnvelope } from '~/core/types/transactions';
 import { gweiToWei, weiToGwei } from '~/core/utils/ethereum';
 import {
   gasFeeParamsChanged,
@@ -369,34 +370,24 @@ export const useTransactionGas = ({
   chainId,
   address,
   defaultSpeed,
-  transactionRequest,
-  simulatedGasLimit,
+  envelope,
 }: {
   chainId: ChainId;
   address?: Address;
   defaultSpeed?: GasSpeed;
-  transactionRequest: TransactionRequest;
-  /** When set (e.g. from metadata simulation), skip RPC estimate and use this gas limit. */
-  simulatedGasLimit?: string;
+  envelope: TransactionEnvelope;
 }) => {
-  const useRpcEstimate =
-    simulatedGasLimit === undefined || simulatedGasLimit === '';
-  const { data: rpcEstimatedGasLimit } = useEstimateGasLimit(
-    {
-      chainId,
-      transactionRequest: useDebounce(transactionRequest, 500),
-    },
-    { enabled: useRpcEstimate },
-  );
-  const estimatedGasLimit = useRpcEstimate
-    ? rpcEstimatedGasLimit
-    : simulatedGasLimit;
+  const { data: estimatedGasLimit } = useEstimateGasLimit({
+    chainId,
+    envelope: useDebounce(envelope, 500),
+  });
+
   return useGas({
     chainId,
     address,
     defaultSpeed,
     estimatedGasLimit,
-    transactionRequest,
+    transactionRequest: envelope.transaction,
     enabled: true,
   });
 };

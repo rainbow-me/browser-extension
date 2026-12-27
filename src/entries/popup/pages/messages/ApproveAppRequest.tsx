@@ -182,6 +182,7 @@ export const ApproveAppRequest = () => {
           rejectRequest={rejectRequest}
         >
           <SignMessage
+            key={pendingRequest.id}
             approveRequest={approveRequest}
             rejectRequest={rejectRequest}
             request={pendingRequest}
@@ -196,6 +197,7 @@ export const ApproveAppRequest = () => {
           rejectRequest={rejectRequest}
         >
           <SendTransaction
+            key={pendingRequest.id}
             approveRequest={approveRequest}
             rejectRequest={rejectRequest}
             request={pendingRequest}

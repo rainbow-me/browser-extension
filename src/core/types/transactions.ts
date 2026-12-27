@@ -1,5 +1,6 @@
+import type { TransactionRequest } from '@ethersproject/abstract-provider';
 import { TransactionResponse } from '@ethersproject/providers';
-import { type Address } from 'viem';
+import { type Address, type Hex } from 'viem';
 
 import {
   AssetApiResponse,
@@ -14,9 +15,24 @@ export type TransactionStatus = 'pending' | 'confirmed' | 'failed';
 
 export type TxHash = `0x${string}`;
 
+/** The unsigned call and any delegation the wallet will authorize before execution. */
+export type TransactionEnvelope =
+  | { transaction: TransactionRequest; delegationCode?: undefined }
+  | {
+      transaction: {
+        from: Address;
+        to: Address;
+        data: Hex;
+        value: Hex;
+        chainId: number;
+      };
+      delegationCode: Hex;
+    };
+
 type BaseTransaction = {
   hash: TxHash;
-  nonce: number; // -2 when not from the wallet user
+  /** `-2` if the wallet did not send the transaction. */
+  nonce: number;
   chainId: ChainId;
   from: Address;
   to?: Address; // it may not have a to if it's a contract deployment (covalent)

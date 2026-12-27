@@ -4,9 +4,7 @@ import { useState } from 'react';
 import { DAppStatus } from '~/core/graphql/__generated__/metadata';
 import { i18n } from '~/core/languages';
 import { useDappMetadata } from '~/core/resources/metadata/dapp';
-import { useCurrentCurrencyStore } from '~/core/state';
 import { ProviderRequestPayload } from '~/core/transports/providerRequestTransport';
-import { ChainId } from '~/core/types/chains';
 import { copy } from '~/core/utils/copy';
 import { getSigningRequestDisplayDetails } from '~/core/utils/signMessages';
 import { truncateString } from '~/core/utils/strings';
@@ -14,14 +12,9 @@ import { Box, Inline, Separator, Stack, Symbol, Text } from '~/design-system';
 import { DappIcon } from '~/entries/popup/components/DappIcon/DappIcon';
 import { useAppSession } from '~/entries/popup/hooks/useAppSession';
 
-import { DappHostName, MaliciousRequestWarning } from '../DappScanStatus';
-import { SimulationOverview } from '../Simulation';
+import { DappHostName } from '../DappScanStatus';
+import { MessagePreview } from '../Simulation';
 import { CopyButton, TabContent, Tabs } from '../Tabs';
-import {
-  SimulationError,
-  TransactionSimulation,
-  useSimulateMessage,
-} from '../useSimulateTransaction';
 
 interface SignMessageProps {
   request: ProviderRequestPayload;
@@ -30,39 +23,19 @@ interface SignMessageProps {
 function Overview({
   message,
   typedData,
-  simulation,
-  status,
-  error,
+  id,
+  chainId,
 }: {
-  message: string | undefined;
+  message: string;
   typedData: boolean;
-  simulation: TransactionSimulation | undefined;
-  status: 'pending' | 'error' | 'success';
-  error: SimulationError | null;
+  id: number;
+  chainId?: number;
 }) {
-  function formatJSON(jsonString: string | undefined) {
-    try {
-      if (jsonString === undefined) return jsonString;
-      const parsed = JSON.parse(jsonString);
-      return JSON.stringify(parsed, null, 2);
-    } catch (e) {
-      return jsonString;
-    }
-  }
   return (
     <Stack space="16px" paddingTop="14px" marginTop="-14px">
       {typedData && (
         <>
-          <Text size="12pt" weight="semibold" color="labelTertiary">
-            {i18n.t('simulation.title')}
-          </Text>
-
-          <SimulationOverview
-            simulation={simulation}
-            status={status}
-            error={error}
-          />
-
+          <MessagePreview id={id} chainId={chainId} message={message} />
           <Separator color="separatorTertiary" />
         </>
       )}
@@ -94,7 +67,7 @@ function Overview({
             color="labelTertiary"
             whiteSpace="pre-wrap"
           >
-            {formatJSON(message)}
+            {message}
           </Text>
         </Box>
       </Stack>
@@ -104,35 +77,19 @@ function Overview({
 
 export const SignMessageInfo = ({ request }: SignMessageProps) => {
   const dappUrl = request?.meta?.sender?.url || '';
-  const { currentCurrency } = useCurrentCurrencyStore();
   const { data: dappMetadata } = useDappMetadata({ url: dappUrl });
+
+  const { activeSession } = useAppSession({ host: dappMetadata?.appHost });
+  const [expanded, setExpanded] = useState(false);
 
   const requestDetails = getSigningRequestDisplayDetails(request);
   const message = requestDetails.displayMessage || '';
   const typedData = requestDetails.message?.type === 'sign_typed_data';
 
   const isScamDapp = dappMetadata?.status === DAppStatus.Scam;
-  const [expanded, setExpanded] = useState(false);
-
-  const { activeSession } = useAppSession({ host: dappMetadata?.appHost });
-
-  const chainId = activeSession?.chainId || ChainId.mainnet;
-
-  const {
-    data: simulation,
-    status,
-    error,
-    isRefetching,
-  } = useSimulateMessage({
-    chainId,
-    address: activeSession?.address,
-    message: {
-      method: request.method,
-      params: (request.params || []) as string[],
-    },
-    domain: dappUrl,
-    currency: currentCurrency,
-  });
+  const signerMatches =
+    requestDetails.address?.toLowerCase() ===
+    activeSession?.address?.toLowerCase();
 
   const tabLabel = (tab: string) => i18n.t(tab, { scope: 'simulation.tabs' });
 
@@ -190,10 +147,9 @@ export const SignMessageInfo = ({ request }: SignMessageProps) => {
         <TabContent value={tabLabel('overview')}>
           <Overview
             message={message}
-            typedData={!!typedData}
-            simulation={simulation}
-            status={status === 'error' && isRefetching ? 'pending' : status}
-            error={error}
+            typedData={typedData}
+            id={request.id}
+            chainId={signerMatches ? activeSession?.chainId : undefined}
           />
           <CopyButton
             withLabel={expanded}
@@ -207,14 +163,6 @@ export const SignMessageInfo = ({ request }: SignMessageProps) => {
           />
         </TabContent>
       </Tabs>
-
-      {!expanded && simulation && simulation.scanning.result !== 'OK' && (
-        <MaliciousRequestWarning
-          title={i18n.t('approve_request.malicious_transaction_warning.title')}
-          description={simulation.scanning.description}
-          symbol="exclamationmark.octagon.fill"
-        />
-      )}
     </Box>
   );
 };

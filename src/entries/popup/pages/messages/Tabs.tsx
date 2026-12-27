@@ -5,6 +5,8 @@ import {
   PropsWithChildren,
   createContext,
   useContext,
+  useLayoutEffect,
+  useRef,
   useState,
 } from 'react';
 
@@ -97,8 +99,23 @@ function ScrollableWithGradient({
   expanded: boolean;
   onExpand: VoidFunction;
 }>) {
+  const viewport = useRef<HTMLDivElement>(null);
   const [isScrollable, setIsScrollable] = useState(false);
   const { currentTheme } = useCurrentThemeStore();
+
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    if (!element) return;
+
+    const observer = new ResizeObserver(() => {
+      setIsScrollable(element.scrollHeight > element.clientHeight);
+    });
+    observer.observe(element);
+    for (const child of element.children) observer.observe(child);
+
+    return () => observer.disconnect();
+  }, []);
+
   const overflowGradient =
     currentTheme === 'dark' ? overflowGradientDark : overflowGradientLight;
 
@@ -128,10 +145,7 @@ function ScrollableWithGradient({
         gap="16px"
         display="flex"
         flexDirection="column"
-        ref={(e) => {
-          if (!e) return;
-          setIsScrollable(e.scrollHeight > e.clientHeight);
-        }}
+        ref={viewport}
       >
         {children}
         {(isScrollable || expanded) && (

@@ -1530,17 +1530,6 @@ export type SimulateTransactionsQueryVariables = Exact<{
 
 export type SimulateTransactionsQuery = { __typename?: 'Query', simulateTransactions?: Array<{ __typename?: 'TransactionResult', scanning?: { __typename?: 'TransactionScanningResult', result: TransactionScanResultType, description: string } | null, error?: { __typename?: 'TransactionError', message: string, type: TransactionErrorType } | null, gas?: { __typename?: 'TransactionGasResult', estimate: string } | null, simulation?: { __typename?: 'TransactionSimulationResult', in?: Array<{ __typename?: 'TransactionSimulationChange', quantity: string, asset: { __typename?: 'TransactionSimulationAsset', assetCode: string, decimals: number, iconURL: string, name: string, network: string, symbol: string, type: TransactionAssetType, interface: TransactionAssetInterface, tokenId: string, status: VerificationStatus } } | null> | null, out?: Array<{ __typename?: 'TransactionSimulationChange', quantity: string, asset: { __typename?: 'TransactionSimulationAsset', assetCode: string, decimals: number, iconURL: string, name: string, network: string, symbol: string, type: TransactionAssetType, interface: TransactionAssetInterface, tokenId: string, status: VerificationStatus } } | null> | null, approvals?: Array<{ __typename?: 'TransactionSimulationApproval', quantityAllowed: string, quantityAtRisk: string, expiration?: any | null, asset: { __typename?: 'TransactionSimulationAsset', assetCode: string, decimals: number, iconURL: string, name: string, network: string, symbol: string, type: TransactionAssetType, interface: TransactionAssetInterface, tokenId: string, status: VerificationStatus }, spender: { __typename?: 'TransactionSimulationTarget', address: string, name: string, iconURL: string, function: string, created?: any | null, sourceCodeStatus?: VerificationStatus | null } } | null> | null, meta?: { __typename?: 'TransactionSimulationMeta', transferTo?: { __typename?: 'TransactionSimulationTarget', address: string, name: string, iconURL: string, function: string, created?: any | null, sourceCodeStatus?: VerificationStatus | null } | null, to?: { __typename?: 'TransactionSimulationTarget', address: string, name: string, iconURL: string, function: string, created?: any | null, sourceCodeStatus?: VerificationStatus | null } | null } | null, delegation?: { __typename?: 'TransactionSimulationDelegation', address: string, name: string, iconURL: string, created?: any | null, sourceCodeStatus?: VerificationStatus | null } | null } | null } | null> | null };
 
-export type SimulateMessageQueryVariables = Exact<{
-  chainId: Scalars['Int'];
-  address: Scalars['String'];
-  message: Message;
-  domain?: InputMaybe<Scalars['String']>;
-  currency?: InputMaybe<Scalars['String']>;
-}>;
-
-
-export type SimulateMessageQuery = { __typename?: 'Query', simulateMessage?: { __typename?: 'MessageResult', scanning?: { __typename?: 'TransactionScanningResult', result: TransactionScanResultType, description: string } | null, simulation?: { __typename?: 'TransactionSimulationResult', in?: Array<{ __typename?: 'TransactionSimulationChange', quantity: string, asset: { __typename?: 'TransactionSimulationAsset', assetCode: string, decimals: number, iconURL: string, name: string, network: string, symbol: string, type: TransactionAssetType, interface: TransactionAssetInterface, tokenId: string, status: VerificationStatus } } | null> | null, out?: Array<{ __typename?: 'TransactionSimulationChange', quantity: string, asset: { __typename?: 'TransactionSimulationAsset', assetCode: string, decimals: number, iconURL: string, name: string, network: string, symbol: string, type: TransactionAssetType, interface: TransactionAssetInterface, tokenId: string, status: VerificationStatus } } | null> | null, approvals?: Array<{ __typename?: 'TransactionSimulationApproval', quantityAllowed: string, quantityAtRisk: string, expiration?: any | null, asset: { __typename?: 'TransactionSimulationAsset', assetCode: string, decimals: number, iconURL: string, name: string, network: string, symbol: string, type: TransactionAssetType, interface: TransactionAssetInterface, tokenId: string, status: VerificationStatus }, spender: { __typename?: 'TransactionSimulationTarget', address: string, name: string, iconURL: string, function: string, created?: any | null, sourceCodeStatus?: VerificationStatus | null } } | null> | null, meta?: { __typename?: 'TransactionSimulationMeta', transferTo?: { __typename?: 'TransactionSimulationTarget', address: string, name: string, iconURL: string, function: string, created?: any | null, sourceCodeStatus?: VerificationStatus | null } | null, to?: { __typename?: 'TransactionSimulationTarget', address: string, name: string, iconURL: string, function: string, created?: any | null, sourceCodeStatus?: VerificationStatus | null } | null } | null } | null, error?: { __typename?: 'TransactionError', message: string, type: TransactionErrorType } | null } | null };
-
 export type ExternalTokenQueryVariables = Exact<{
   address: Scalars['String'];
   chainId: Scalars['Int'];
@@ -1549,6 +1538,24 @@ export type ExternalTokenQueryVariables = Exact<{
 
 
 export type ExternalTokenQuery = { __typename?: 'Query', token?: { __typename?: 'Token', decimals: number, iconUrl?: string | null, name: string, networks: any, symbol: string, price: { __typename?: 'TokenPrice', relativeChange24h?: number | null, value?: number | null } } | null };
+
+export type SigningTokenQueryVariables = Exact<{
+  address: Scalars['String'];
+  chainId: Scalars['Int'];
+}>;
+
+
+export type SigningTokenQuery = { __typename?: 'Query', token?: { __typename?: 'Token', symbol: string, decimals: number, iconUrl?: string | null } | null };
+
+export type SigningContractDetailsQueryVariables = Exact<{
+  chainID: Scalars['Int'];
+  address: Scalars['String'];
+  selector: Scalars['String'];
+  hasSelector: Scalars['Boolean'];
+}>;
+
+
+export type SigningContractDetailsQuery = { __typename?: 'Query', contract?: { __typename?: 'Contract', name: string, iconURL: string, typeLabel: string, sourceCodeVerified?: boolean | null, created?: any | null } | null, contractFunction?: { __typename?: 'ContractFunction', humanText: string } | null };
 
 export const AssetFragmentDoc = gql`
     fragment asset on TransactionSimulationAsset {
@@ -1750,55 +1757,6 @@ export const SimulateTransactionsDocument = gql`
     ${ChangeFragmentDoc}
 ${AssetFragmentDoc}
 ${TargetFragmentDoc}`;
-export const SimulateMessageDocument = gql`
-    query simulateMessage($chainId: Int!, $address: String!, $message: Message!, $domain: String, $currency: String) {
-  simulateMessage(
-    chainID: $chainId
-    address: $address
-    message: $message
-    domain: $domain
-    currency: $currency
-  ) {
-    scanning {
-      result
-      description
-    }
-    simulation {
-      in {
-        ...change
-      }
-      out {
-        ...change
-      }
-      approvals {
-        asset {
-          ...asset
-        }
-        spender {
-          ...target
-        }
-        quantityAllowed
-        quantityAtRisk
-        expiration
-      }
-      meta {
-        transferTo {
-          ...target
-        }
-        to {
-          ...target
-        }
-      }
-    }
-    error {
-      message
-      type
-    }
-  }
-}
-    ${ChangeFragmentDoc}
-${AssetFragmentDoc}
-${TargetFragmentDoc}`;
 export const ExternalTokenDocument = gql`
     query externalToken($address: String!, $chainId: Int!, $currency: String) {
   token(address: $address, chainID: $chainId, currency: $currency) {
@@ -1811,6 +1769,29 @@ export const ExternalTokenDocument = gql`
       value
     }
     symbol
+  }
+}
+    `;
+export const SigningTokenDocument = gql`
+    query signingToken($address: String!, $chainId: Int!) {
+  token(address: $address, chainID: $chainId) {
+    symbol
+    decimals
+    iconUrl
+  }
+}
+    `;
+export const SigningContractDetailsDocument = gql`
+    query signingContractDetails($chainID: Int!, $address: String!, $selector: String!, $hasSelector: Boolean!) {
+  contract(chainID: $chainID, address: $address) {
+    name
+    iconURL
+    typeLabel
+    sourceCodeVerified
+    created
+  }
+  contractFunction(chainID: $chainID, address: $address, hex: $selector) @include(if: $hasSelector) {
+    humanText
   }
 }
     `;
@@ -1838,11 +1819,14 @@ export function getSdk<C, E>(requester: Requester<C, E>) {
     simulateTransactions(variables: SimulateTransactionsQueryVariables, options?: C): Promise<SimulateTransactionsQuery> {
       return requester<SimulateTransactionsQuery, SimulateTransactionsQueryVariables>(SimulateTransactionsDocument, variables, options) as Promise<SimulateTransactionsQuery>;
     },
-    simulateMessage(variables: SimulateMessageQueryVariables, options?: C): Promise<SimulateMessageQuery> {
-      return requester<SimulateMessageQuery, SimulateMessageQueryVariables>(SimulateMessageDocument, variables, options) as Promise<SimulateMessageQuery>;
-    },
     externalToken(variables: ExternalTokenQueryVariables, options?: C): Promise<ExternalTokenQuery> {
       return requester<ExternalTokenQuery, ExternalTokenQueryVariables>(ExternalTokenDocument, variables, options) as Promise<ExternalTokenQuery>;
+    },
+    signingToken(variables: SigningTokenQueryVariables, options?: C): Promise<SigningTokenQuery> {
+      return requester<SigningTokenQuery, SigningTokenQueryVariables>(SigningTokenDocument, variables, options) as Promise<SigningTokenQuery>;
+    },
+    signingContractDetails(variables: SigningContractDetailsQueryVariables, options?: C): Promise<SigningContractDetailsQuery> {
+      return requester<SigningContractDetailsQuery, SigningContractDetailsQueryVariables>(SigningContractDetailsDocument, variables, options) as Promise<SigningContractDetailsQuery>;
     }
   };
 }

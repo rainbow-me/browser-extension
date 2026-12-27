@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { type InfiniteData, useInfiniteQuery } from '@tanstack/react-query';
 import { Address, Chain } from 'viem';
 
 import remoteConfig from '~/core/firebase/remoteConfig';
@@ -8,9 +8,14 @@ import {
   QueryFunctionArgs,
   QueryFunctionResult,
   createQueryKey,
+  queryClient,
 } from '~/core/react-query';
 import { NftSort } from '~/core/state/nfts';
-import { ChainName, chainNameToIdMapping } from '~/core/types/chains';
+import {
+  type ChainId,
+  ChainName,
+  chainNameToIdMapping,
+} from '~/core/types/chains';
 import { SimpleHashCollectionDetails } from '~/core/types/nfts';
 import {
   simpleHashSupportedChainNames,
@@ -124,6 +129,43 @@ async function nftCollectionsQueryFunction({
 type NftCollectionsResult = QueryFunctionResult<
   typeof nftCollectionsQueryFunction
 >;
+
+// ///////////////////////////////////////////////
+// Query Cache
+
+/**
+ * Looks up a collection owned by this account without fetching its NFT pages.
+ */
+export function getCachedNftCollection(
+  address: Address,
+  chainId: ChainId,
+  contract: Address,
+): SimpleHashCollectionDetails['collection_details'] | undefined {
+  const chain =
+    simpleHashSupportedChainNames.find(
+      (name) => chainNameToIdMapping[name] === chainId,
+    ) ??
+    simpleHashSupportedTestnetChainNames.find(
+      (name) => chainNameToIdMapping[name] === chainId,
+    );
+  if (!chain) return undefined;
+
+  const id = `${chain}.${contract.toLowerCase()}`;
+  const cached = queryClient.getQueriesData<InfiniteData<NftCollectionsResult>>(
+    {
+      queryKey: [{ address }, 'nftCollections'],
+    },
+  );
+
+  for (const [, data] of cached) {
+    for (const page of data?.pages ?? []) {
+      const match = page.collections.find((item) =>
+        item.collection_details.top_contracts.includes(id),
+      );
+      if (match) return match.collection_details;
+    }
+  }
+}
 
 // ///////////////////////////////////////////////
 // Query Hook

@@ -9,7 +9,7 @@ import { buildGetQueryParams } from './buildGetQueryParams';
 
 const allowedOperations = ['mutation', 'query'];
 
-type Options = Pick<RainbowFetchRequestOpts, 'timeout' | 'headers'>;
+type Options = Pick<RainbowFetchRequestOpts, 'timeout' | 'headers' | 'signal'>;
 
 type Config = {
   url: string;
