@@ -31,6 +31,9 @@ export const CHAIN_IDS_WITH_TRACE_SUPPORT = [mainnet.id];
 export const SWAP_GAS_PADDING = 1.1;
 
 const GAS_LIMIT_INCREMENT = 50000;
+// Highest limit the approval-swap search tries. Glamsterdam's state gas pushes some multi-hop routes past 1M,
+// and a swap that needs more than this falls back to the quote's default gas limit.
+const MAX_SEARCHED_GAS_LIMIT = 1_500_000;
 const EXTRA_GAS_PADDING = 1.5;
 const TRACE_CALL_BLOCK_NUMBER_OFFSET = 20;
 
@@ -154,11 +157,13 @@ const getStateDiff = async (
   }
 };
 
-const getClosestGasEstimate = async (
+export const getClosestGasEstimate = async (
   estimationFn: (gasEstimate: number) => Promise<boolean>,
 ): Promise<string> => {
-  // From 200k to 1M
-  const gasEstimates = Array.from(Array(21).keys())
+  // From 200k to MAX_SEARCHED_GAS_LIMIT
+  const gasEstimates = Array.from(
+    Array(MAX_SEARCHED_GAS_LIMIT / GAS_LIMIT_INCREMENT + 1).keys(),
+  )
     .filter((x) => x > 3)
     .map((x) => x * GAS_LIMIT_INCREMENT);
 
