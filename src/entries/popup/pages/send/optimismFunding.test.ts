@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+
+import { i18n } from '~/core/languages';
+import { ChainId } from '~/core/types/chains';
+
+import { getOptimismFundingRoute } from './optimismFunding';
+
+type Send = Parameters<typeof getOptimismFundingRoute>[0];
+type Asset = NonNullable<Send['asset']>;
+
+const usdc: Asset = {
+  chainId: ChainId.optimism,
+  address: '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85',
+  decimals: 6,
+  isNativeAsset: false,
+  balance: { amount: '2', display: '2' },
+};
+const baseUsdc: Asset = {
+  ...usdc,
+  chainId: ChainId.base,
+  address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+};
+const eth: Asset = {
+  chainId: ChainId.optimism,
+  address: '0x0000000000000000000000000000000000000000',
+  decimals: 18,
+  isNativeAsset: true,
+  balance: { amount: '0.1', display: '0.1' },
+};
+const baseEth = { ...eth, chainId: ChainId.base };
+const empty = { amount: '0', display: '0' };
+
+const quote = (changes: Partial<Send>) =>
+  getOptimismFundingRoute({
+    asset: usdc,
+    activeChainId: ChainId.optimism,
+    assetAmount: '3',
+    visibleAssets: [usdc, eth, baseUsdc, baseEth],
+    gasFee: '20000',
+    enoughAssetBalance: false,
+    enoughNativeAssetForGas: true,
+    ...changes,
+  });
+
+describe('Optimism USDC send funding', () => {
+  it('offers a fixed USDC bridge link when Base USDC and gas are available', () => {
+    const route = quote({});
+    expect(route?.href).toBe(
+      'https://www.bitpont.com/bridge/base/usdc/optimism/usdc/#bridgeTicket',
+    );
+    expect(i18n.t(route!.label)).toContain('Bridge USDC');
+  });
+
+  it('offers only ETH when gas is the sole shortfall', () => {
+    const route = quote({
+      enoughAssetBalance: true,
+      enoughNativeAssetForGas: false,
+      assetAmount: '1',
+      visibleAssets: [usdc, baseEth],
+    });
+    expect(route?.href).toBe(
+      'https://www.bitpont.com/bridge/base/eth/optimism/eth/#bridgeTicket',
+    );
+    expect(i18n.t(route!.label)).toContain('Bridge ETH');
+  });
+
+  it('requires both the native USDC contract and gas on Base to offer the bridge', () => {
+    for (const visibleAssets of [
+      [usdc, eth, baseUsdc],
+      [usdc, eth, baseEth, { ...baseUsdc, balance: empty }],
+      [usdc, eth, baseEth, { ...baseUsdc, address: usdc.address }],
+    ]) {
+      const route = quote({ visibleAssets });
+      expect(route?.href).toBe(
+        'https://www.bitpont.com/swap/optimism/eth/usdc/#swap-workspace',
+      );
+      expect(i18n.t(route!.label)).toContain('Swap ETH');
+    }
+  });
+
+  it('skips sufficient balances, double shortfalls and unusable funding sources', () => {
+    expect(quote({ enoughAssetBalance: true })).toBeNull();
+    expect(quote({ enoughNativeAssetForGas: false })).toBeNull();
+    expect(quote({ visibleAssets: [usdc, baseUsdc] })).toBeNull();
+    expect(
+      quote({ visibleAssets: [usdc, { ...eth, isNativeAsset: false }] }),
+    ).toBeNull();
+    expect(
+      quote({
+        enoughAssetBalance: true,
+        enoughNativeAssetForGas: false,
+        visibleAssets: [usdc, { ...baseEth, balance: empty }],
+      }),
+    ).toBeNull();
+  });
+
+  it('rejects other networks, native assets, USDC.e and unexpected decimals', () => {
+    expect(quote({ activeChainId: ChainId.base })).toBeNull();
+    expect(quote({ asset: baseUsdc })).toBeNull();
+    expect(quote({ asset: eth })).toBeNull();
+    expect(
+      quote({
+        asset: {
+          ...usdc,
+          address: '0x7f5c764cbc14f9669b88837ca1490cca17c31607',
+        },
+      }),
+    ).toBeNull();
+    expect(quote({ asset: { ...usdc, decimals: 18 } })).toBeNull();
+  });
+
+  it('waits for the token, amount, fee and balance check', () => {
+    expect(quote({ asset: null })).toBeNull();
+    expect(quote({ enoughAssetBalance: undefined })).toBeNull();
+    for (const value of [undefined, '', '0', '0.00', '-1', 'NaN']) {
+      expect(quote({ assetAmount: value })).toBeNull();
+      expect(quote({ gasFee: value })).toBeNull();
+    }
+  });
+});

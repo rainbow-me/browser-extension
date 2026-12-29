@@ -42,7 +42,7 @@ import {
 import { UniqueAsset } from '~/core/types/nfts';
 import { NewTransaction, TxHash } from '~/core/types/transactions';
 import { parseUserAssetBalances } from '~/core/utils/assets';
-import { chainIdToUse } from '~/core/utils/chains';
+import { chainIdToUse, isCustomChain } from '~/core/utils/chains';
 import {
   getUniqueAssetImagePreviewURL,
   getUniqueAssetImageThumbnailURL,
@@ -94,6 +94,7 @@ import { ReviewSheet } from './ReviewSheet';
 import { SendTokenInput } from './SendTokenInput';
 import { ToAddressInput } from './ToAddressInput';
 import { ValueInput } from './ValueInput';
+import { getOptimismFundingRoute } from './optimismFunding';
 
 interface ChildInputAPI {
   blur: () => void;
@@ -114,7 +115,7 @@ export function Send() {
   const { currentAddress: address } = useCurrentAddressStore();
 
   const isContact = useContactsStore((state) => state.isContact);
-  const { allWallets } = useWallets();
+  const { allWallets, visibleOwnedWallets } = useWallets();
   const hidden = useHiddenAssetStore((state) => state.hidden);
   const [urlSearchParams] = useSearchParams();
 
@@ -195,6 +196,8 @@ export function Send() {
 
   const {
     buttonLabel,
+    enoughAssetBalance,
+    enoughNativeAssetForGas,
     isValidToAddress,
     readyForReview,
     validateToAddress,
@@ -610,6 +613,27 @@ export function Send() {
     },
   });
 
+  const fundingRoute =
+    isValidToAddress &&
+    toAddress &&
+    !toAddressIsTokenContract &&
+    !nft &&
+    !showReviewSheet &&
+    !waitingForDevice &&
+    activeChainId === ChainId.optimism &&
+    !isCustomChain(activeChainId) &&
+    visibleOwnedWallets.some((wallet) => wallet.address === address)
+      ? getOptimismFundingRoute({
+          asset,
+          assetAmount,
+          visibleAssets: unhiddenAssets,
+          activeChainId,
+          gasFee: selectedGas?.gasFee?.amount,
+          enoughAssetBalance,
+          enoughNativeAssetForGas,
+        })
+      : null;
+
   const assetAccentColor =
     nft?.predominantColor || asset?.colors?.primary || asset?.colors?.fallback;
 
@@ -762,6 +786,38 @@ export function Send() {
             {isValidToAddress && (!!asset || !!nft) ? (
               <AccentColorProvider color={assetAccentColor}>
                 <Box paddingHorizontal="8px">
+                  {fundingRoute && (
+                    <Box paddingBottom="8px">
+                      <Rows space="8px">
+                        <Box
+                          as="a"
+                          tabIndex={0}
+                          href={fundingRoute.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          testId="send-funding-quote"
+                        >
+                          <Text
+                            align="center"
+                            color="blue"
+                            cursor="pointer"
+                            size="14pt"
+                            weight="bold"
+                          >
+                            {i18n.t(fundingRoute.label)}
+                          </Text>
+                        </Box>
+                        <Text
+                          align="center"
+                          color="labelSecondary"
+                          size="12pt"
+                          weight="regular"
+                        >
+                          {i18n.t('send.funding.disclosure')}
+                        </Text>
+                      </Rows>
+                    </Box>
+                  )}
                   <Rows space="20px">
                     <Row>
                       <TransactionFee
