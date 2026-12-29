@@ -109,6 +109,25 @@ describe('Optimism USDC send funding', () => {
     expect(quote({ asset: { ...usdc, decimals: 18 } })).toBeNull();
   });
 
+  it('falls back to English for missing funding labels and the fee warning', () => {
+    for (const key of ['bridge_eth', 'bridge_usdc', 'swap_eth', 'disclosure']) {
+      const scope = `send.funding.${key}`;
+      expect(i18n.t(scope, { locale: 'test_missing_locale' })).toBe(
+        i18n.t(scope, { locale: 'en_US' }),
+      );
+    }
+  });
+
+  it('handles a fraction entered without a leading zero', () => {
+    expect(quote({ assetAmount: '.5' })).toEqual(quote({ assetAmount: '0.5' }));
+    expect(quote({ assetAmount: '.000001' })?.label).toBe(
+      'send.funding.bridge_usdc',
+    );
+    for (const assetAmount of ['.', '.0', '..5', '.5.0', ' .5', '-.5']) {
+      expect(quote({ assetAmount })).toBeNull();
+    }
+  });
+
   it('waits for the token, amount, fee and balance check', () => {
     expect(quote({ asset: null })).toBeNull();
     expect(quote({ enoughAssetBalance: undefined })).toBeNull();

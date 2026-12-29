@@ -11,7 +11,7 @@ type Asset = Pick<
 >;
 
 const positive = (value?: string) =>
-  !!value && /^\d+(?:\.\d+)?$/.test(value) && /[1-9]/.test(value);
+  !!value && /^(?:\d+|\d*\.\d+)$/.test(value) && /[1-9]/.test(value);
 
 export function getOptimismFundingRoute({
   asset,
