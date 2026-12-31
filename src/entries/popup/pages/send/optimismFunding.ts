@@ -44,7 +44,7 @@ export function getOptimismFundingRoute({
     return null;
   }
 
-  const hasEth = (chainId: ChainId) =>
+  const hasGas = (chainId: ChainId) =>
     visibleAssets.some(
       (token) =>
         token.chainId === chainId &&
@@ -56,7 +56,7 @@ export function getOptimismFundingRoute({
   // No local swap without gas. Avoid suggesting a single route when both
   // USDC and gas are missing.
   if (!enoughNativeAssetForGas) {
-    return enoughAssetBalance && hasEth(ChainId.base)
+    return enoughAssetBalance && hasGas(ChainId.base)
       ? {
           label: 'send.funding.bridge_eth',
           href: 'https://www.bitpont.com/bridge/base/eth/optimism/eth/#bridgeTicket',
@@ -65,7 +65,7 @@ export function getOptimismFundingRoute({
   }
 
   if (
-    hasEth(ChainId.base) &&
+    hasGas(ChainId.base) &&
     visibleAssets.some(
       (token) =>
         token.chainId === ChainId.base &&
@@ -81,7 +81,28 @@ export function getOptimismFundingRoute({
     };
   }
 
-  return hasEth(ChainId.optimism)
+  // Match the source contract, precision and gas on the same chain.
+  for (const source of [
+    { chain: ChainId.bsc, decimals: 18, address: '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d',
+      label: 'send.funding.bridge_bnb', slug: 'evm-56' },
+    { chain: ChainId.arbitrum, decimals: 6, address: '0xaf88d065e77c8cc2239327c5edb3a432268e5831',
+      label: 'send.funding.bridge_arbitrum', slug: 'arbitrum' },
+    { chain: ChainId.polygon, decimals: 6, address: '0x3c499c542cef5e3811e1192ce70d8cc03d5c3359',
+      label: 'send.funding.bridge_polygon', slug: 'polygon' },
+  ] as const) {
+    if (hasGas(source.chain) && visibleAssets.some(
+      token => token.chainId === source.chain && !token.isNativeAsset &&
+        token.decimals === source.decimals && token.address.toLowerCase() === source.address &&
+        positive(token.balance.amount),
+    )) {
+      return {
+        label: source.label,
+        href: `https://www.bitpont.com/bridge/${source.slug}/usdc/optimism/usdc/#bridgeTicket`,
+      };
+    }
+  }
+
+  return hasGas(ChainId.optimism)
     ? {
         label: 'send.funding.swap_eth',
         href: 'https://www.bitpont.com/swap/optimism/eth/usdc/#swap-workspace',

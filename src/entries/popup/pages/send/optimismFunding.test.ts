@@ -43,6 +43,16 @@ const quote = (changes: Partial<Send>) =>
   });
 
 describe('Optimism USDC send funding', () => {
+  it('requires 18-decimal Binance-Peg USDC and BNB on the same network', () => {
+    const coin = { ...usdc, chainId: ChainId.bsc, decimals: 18, address: '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d' };
+    const gas = { ...eth, chainId: ChainId.bsc };
+    expect(quote({ visibleAssets: [coin, gas] })?.href).toBe(
+      'https://www.bitpont.com/bridge/evm-56/usdc/optimism/usdc/#bridgeTicket',
+    );
+    expect(quote({ visibleAssets: [coin, baseEth] })).toBeNull();
+    expect(quote({ visibleAssets: [{ ...coin, decimals: 6 }, gas] })).toBeNull();
+  });
+
   it('offers a fixed USDC bridge link when Base USDC and gas are available', () => {
     const route = quote({});
     expect(route?.href).toBe(
