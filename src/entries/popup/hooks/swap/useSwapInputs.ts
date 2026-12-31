@@ -7,6 +7,7 @@ import { ParsedSearchAsset } from '~/core/types/assets';
 import { GasFeeLegacyParams, GasFeeParams } from '~/core/types/gas';
 import { isNativeAsset } from '~/core/utils/chains';
 import { POPUP_DIMENSIONS } from '~/core/utils/dimensions';
+import { getGasFeeForBalanceCheck } from '~/core/utils/gas';
 import {
   addBuffer,
   convertAmountFromNativeValue,
@@ -217,6 +218,9 @@ export const useSwapInputs = ({
     [],
   );
 
+  // Leave room for the gas limit the swap is signed with, which can be larger
+  // than the one the displayed fee uses
+  const gasFeeForBalanceCheck = getGasFeeForBalanceCheck(selectedGas) || '0';
   const assetToSellMaxValue = useMemo(() => {
     const assetBalanceAmount = convertAmountToRawAmount(
       assetToSell?.balance?.amount || '0',
@@ -225,8 +229,8 @@ export const useSwapInputs = ({
 
     const rawAssetBalanceAmount =
       assetToSell?.isNativeAsset &&
-      lessThan(selectedGas?.gasFee?.amount, assetBalanceAmount)
-        ? minus(assetBalanceAmount, addBuffer(selectedGas?.gasFee?.amount, 1.3))
+      lessThan(gasFeeForBalanceCheck, assetBalanceAmount)
+        ? minus(assetBalanceAmount, addBuffer(gasFeeForBalanceCheck, 1.3))
         : assetBalanceAmount;
 
     const assetBalance = convertRawAmountToBalance(rawAssetBalanceAmount, {
@@ -237,7 +241,7 @@ export const useSwapInputs = ({
     assetToSell?.balance?.amount,
     assetToSell?.decimals,
     assetToSell?.isNativeAsset,
-    selectedGas?.gasFee?.amount,
+    gasFeeForBalanceCheck,
   ]);
 
   const setAssetToSellMaxValue = useCallback(() => {

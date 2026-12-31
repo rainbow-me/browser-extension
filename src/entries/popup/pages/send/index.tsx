@@ -104,6 +104,8 @@ interface ChildInputAPI {
 export function Send() {
   const [waitingForDevice, setWaitingForDevice] = useState(false);
   const [showReviewSheet, setShowReviewSheet] = useState(false);
+  // No review while the fee has no estimate for the current recipient and chain.
+  const [isFeeLoading, setIsFeeLoading] = useState(true);
   const [contactSaveAction, setSaveContactAction] = useState<{
     show: boolean;
     action: ContactAction;
@@ -177,6 +179,7 @@ export function Send() {
     setIndependentAmount,
     switchIndependentField,
     setMaxAssetAmount,
+    isMaxAmount,
   } = useSendInputs({ asset, selectedGas });
 
   const {
@@ -196,7 +199,7 @@ export function Send() {
   const {
     buttonLabel,
     isValidToAddress,
-    readyForReview,
+    readyForReview: readyForReviewInputs,
     validateToAddress,
     toAddressIsTokenContract,
   } = useSendValidations({
@@ -207,6 +210,8 @@ export function Send() {
     toAddress,
     toAddressOrName,
   });
+
+  const readyForReview = readyForReviewInputs && !isFeeLoading;
 
   const controls = useAnimationControls();
   const transactionRequestForGas: TransactionRequest = useMemo(() => {
@@ -300,8 +305,12 @@ export function Send() {
 
   const buildPendingTransaction = useCallback(
     (result: TransactionResponse) => {
+      // The native value of a max send is recomputed at signing, so take it
+      // from the signed transaction.
       const rawAmount =
-        asset && assetAmount
+        asset?.isNativeAsset && !nft
+          ? result.value.toString()
+          : asset && assetAmount
           ? convertAmountToRawAmount(assetAmount, asset.decimals || 18)
           : '0';
 
@@ -370,13 +379,24 @@ export function Send() {
             setWaitingForDevice(true);
           }
           resetSendValues();
-          const result = await sendTransaction({
-            from: fromAddress,
-            to: txToAddress,
-            value,
-            chainId: activeChainId,
-            data,
-          });
+          const result = await sendTransaction(
+            {
+              from: fromAddress,
+              to: txToAddress,
+              value,
+              chainId: activeChainId,
+              data,
+            },
+            {
+              maxNativeBalance:
+                isMaxAmount && asset.isNativeAsset
+                  ? convertAmountToRawAmount(
+                      asset.balance?.amount || '0',
+                      asset.decimals || 18,
+                    )
+                  : undefined,
+            },
+          );
           if (result && asset) {
             const transaction: NewTransaction = buildPendingTransaction(result);
             addNewTransaction({
@@ -458,6 +478,7 @@ export function Send() {
       data,
       asset,
       assetAmount,
+      isMaxAmount,
       buildPendingTransaction,
       chainId,
       navigate,
@@ -769,6 +790,7 @@ export function Send() {
                         chainId={chainId}
                         transactionRequest={transactionRequestForGas}
                         accentColor={assetAccentColor}
+                        onLoadingChange={setIsFeeLoading}
                       />
                     </Row>
                     <Row>

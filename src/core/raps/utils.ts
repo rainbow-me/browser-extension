@@ -31,6 +31,9 @@ export const CHAIN_IDS_WITH_TRACE_SUPPORT = [mainnet.id];
 export const SWAP_GAS_PADDING = 1.1;
 
 const GAS_LIMIT_INCREMENT = 50000;
+// Highest limit the approval-swap search tries. Glamsterdam's state gas pushes some multi-hop routes past 1M,
+// and a swap that needs more than this falls back to the quote's default gas limit.
+const MAX_SEARCHED_GAS_LIMIT = 1_500_000;
 const EXTRA_GAS_PADDING = 1.5;
 const TRACE_CALL_BLOCK_NUMBER_OFFSET = 20;
 
@@ -154,11 +157,13 @@ const getStateDiff = async (
   }
 };
 
-const getClosestGasEstimate = async (
+export const getClosestGasEstimate = async (
   estimationFn: (gasEstimate: number) => Promise<boolean>,
 ): Promise<string> => {
-  // From 200k to 1M
-  const gasEstimates = Array.from(Array(21).keys())
+  // From 200k to MAX_SEARCHED_GAS_LIMIT
+  const gasEstimates = Array.from(
+    Array(MAX_SEARCHED_GAS_LIMIT / GAS_LIMIT_INCREMENT + 1).keys(),
+  )
     .filter((x) => x > 3)
     .map((x) => x * GAS_LIMIT_INCREMENT);
 
@@ -210,22 +215,28 @@ const getClosestGasEstimate = async (
   return '-1';
 };
 
+/**
+ * A typical swap's gas on the chain, from the backend's gas units. The fee shown
+ * for a swap we couldn't estimate uses it, while the transaction keeps the
+ * quote's larger defaultGasLimit.
+ */
+export const getFallbackGasLimitForTrade = (chainId: ChainId): string => {
+  const chainGasUnits = useNetworkStore.getState().getChainGasUnits(chainId);
+  return multiply(chainGasUnits.basic.swap, EXTRA_GAS_PADDING);
+};
+
 export const getDefaultGasLimitForTrade = (
   quote: Quote | CrosschainQuote,
   chainId: ChainId,
 ): string => {
-  const chainGasUnits = useNetworkStore.getState().getChainGasUnits(chainId);
-  return (
-    quote?.defaultGasLimit ||
-    multiply(chainGasUnits.basic.swap, EXTRA_GAS_PADDING)
-  );
+  return quote?.defaultGasLimit || getFallbackGasLimitForTrade(chainId);
 };
 
 export const estimateSwapGasLimitWithFakeApproval = async (
   chainId: number,
   provider: Provider,
   quote: Quote | CrosschainQuote,
-): Promise<string> => {
+): Promise<string | undefined> => {
   let stateDiff: unknown;
 
   try {
@@ -271,7 +282,9 @@ export const estimateSwapGasLimitWithFakeApproval = async (
   } catch (e) {
     //
   }
-  return getDefaultGasLimitForTrade(quote, chainId);
+  // The caller picks the fallback, so it can tell the transaction's gas limit
+  // from the one the fee display uses
+  return undefined;
 };
 
 export const populateSwap = async ({

@@ -30,6 +30,7 @@ import {
 } from '../../types/gas';
 import { estimateGasWithPadding } from '../../utils/gas';
 import { toHex } from '../../utils/hex';
+import { greaterThan } from '../../utils/numbers';
 import {
   type ActionProps,
   type PrepareActionProps,
@@ -45,6 +46,7 @@ import {
   SWAP_GAS_PADDING,
   estimateSwapGasLimitWithFakeApproval,
   getDefaultGasLimitForTrade,
+  getFallbackGasLimitForTrade,
   overrideWithFastSpeedIfNeeded,
   populateSwap,
 } from '../utils';
@@ -63,7 +65,39 @@ type SwapExecutionResult = {
   replayableCall: ReplayableExecution['replayableCall'];
 };
 
-export const estimateSwapGasLimit = async ({
+/**
+ * The gas limit a swap is signed with, and the one its displayed fee uses.
+ * They differ only when we couldn't estimate the swap: the transaction then
+ * keeps the quote's defaultGasLimit, which has room for the heaviest routes,
+ * while the fee shows a typical swap's gas. Users pay for the gas used, not the
+ * limit.
+ */
+export type SwapGasLimitEstimate = {
+  transactionGasLimit: string;
+  feeEstimateGasLimit: string;
+};
+
+export const createSwapGasLimitEstimate = (
+  transactionGasLimit: string,
+  feeEstimateGasLimit = transactionGasLimit,
+): SwapGasLimitEstimate => ({
+  transactionGasLimit,
+  // The displayed fee never exceeds what the transaction can spend
+  feeEstimateGasLimit: greaterThan(feeEstimateGasLimit, transactionGasLimit)
+    ? transactionGasLimit
+    : feeEstimateGasLimit,
+});
+
+const getFallbackSwapGasLimitEstimate = (
+  quote: Quote,
+  chainId: ChainId,
+): SwapGasLimitEstimate =>
+  createSwapGasLimitEstimate(
+    getDefaultGasLimitForTrade(quote, chainId),
+    getFallbackGasLimitForTrade(chainId),
+  );
+
+export const estimateSwapGasLimits = async ({
   chainId,
   requiresApprove,
   quote,
@@ -71,12 +105,12 @@ export const estimateSwapGasLimit = async ({
   chainId: ChainId;
   requiresApprove?: boolean;
   quote: Quote;
-}): Promise<string> => {
+}): Promise<SwapGasLimitEstimate> => {
   const provider = getProvider({ chainId });
 
   if (!provider || !quote) {
     const chainGasUnits = useNetworkStore.getState().getChainGasUnits(chainId);
-    return chainGasUnits.basic.swap;
+    return createSwapGasLimitEstimate(chainGasUnits.basic.swap);
   }
 
   const isWrapNativeAsset = quote.swapType === SwapType.wrap;
@@ -86,9 +120,17 @@ export const estimateSwapGasLimit = async ({
   if (isWrapNativeAsset || isUnwrapNativeAsset) {
     const chainGasUnits = useNetworkStore.getState().getChainGasUnits(chainId);
 
-    const default_estimate = isWrapNativeAsset
-      ? chainGasUnits.wrapped.wrap
-      : chainGasUnits.wrapped.unwrap;
+    const default_estimate = String(
+      isWrapNativeAsset
+        ? chainGasUnits.wrapped.wrap
+        : chainGasUnits.wrapped.unwrap,
+    );
+    // String(undefined) is truthy, so check the quote's limit before
+    // converting it
+    const fallbackEstimate = createSwapGasLimitEstimate(
+      quote?.defaultGasLimit?.toString() || default_estimate,
+      default_estimate,
+    );
     try {
       const gasLimit = await estimateGasWithPadding({
         transactionRequest: {
@@ -105,11 +147,9 @@ export const estimateSwapGasLimit = async ({
         paddingFactor: WRAP_GAS_PADDING,
       });
 
-      return (
-        gasLimit || String(quote?.defaultGasLimit) || String(default_estimate)
-      );
+      return gasLimit ? createSwapGasLimitEstimate(gasLimit) : fallbackEstimate;
     } catch (e) {
-      return String(quote?.defaultGasLimit) || String(default_estimate);
+      return fallbackEstimate;
     }
     // Swap
   } else {
@@ -122,20 +162,18 @@ export const estimateSwapGasLimit = async ({
 
       if (requiresApprove) {
         if (CHAIN_IDS_WITH_TRACE_SUPPORT.includes(chainId)) {
-          try {
-            const gasLimitWithFakeApproval =
-              await estimateSwapGasLimitWithFakeApproval(
-                chainId,
-                provider,
-                quote,
-              );
-            return gasLimitWithFakeApproval;
-          } catch (e) {
-            //
+          const gasLimitWithFakeApproval =
+            await estimateSwapGasLimitWithFakeApproval(
+              chainId,
+              provider,
+              quote,
+            );
+          if (gasLimitWithFakeApproval) {
+            return createSwapGasLimitEstimate(gasLimitWithFakeApproval);
           }
         }
 
-        return getDefaultGasLimitForTrade(quote, chainId);
+        return getFallbackSwapGasLimitEstimate(quote, chainId);
       }
 
       const gasLimit = await estimateGasWithPadding({
@@ -146,12 +184,20 @@ export const estimateSwapGasLimit = async ({
         paddingFactor: SWAP_GAS_PADDING,
       });
 
-      return gasLimit || getDefaultGasLimitForTrade(quote, chainId);
+      return gasLimit
+        ? createSwapGasLimitEstimate(gasLimit)
+        : getFallbackSwapGasLimitEstimate(quote, chainId);
     } catch (error) {
-      return getDefaultGasLimitForTrade(quote, chainId);
+      return getFallbackSwapGasLimitEstimate(quote, chainId);
     }
   }
 };
+
+/** The gas limit the swap transaction is signed with. */
+export const estimateSwapGasLimit = async (
+  parameters: Parameters<typeof estimateSwapGasLimits>[0],
+): Promise<string> =>
+  (await estimateSwapGasLimits(parameters)).transactionGasLimit;
 
 export const estimateUnlockAndSwap = async ({
   requiresApprove,
@@ -213,9 +259,10 @@ export const estimateUnlockAndSwap = async ({
               value: swapTransaction.value?.toString() || '0x0',
             }
           : null,
+      // No fallback here: if the swap's simulation fails, the caller runs our
+      // own estimate, which tries the approval-swap search before falling back
+      // and keeps the fallback out of the displayed fee
       label: 'swap',
-      fallbackEstimate: async () =>
-        getDefaultGasLimitForTrade(quote, chainId) || undefined,
     },
   ];
 

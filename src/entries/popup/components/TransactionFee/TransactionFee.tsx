@@ -1,7 +1,13 @@
 /* eslint-disable no-nested-ternary */
 import { TransactionRequest } from '@ethersproject/abstract-provider';
 import { CrosschainQuote, Quote, QuoteError } from '@rainbow-me/swaps';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Address } from 'viem';
 
 import { analytics } from '~/analytics';
@@ -298,6 +304,8 @@ type TransactionFeeProps = {
   };
   feeLabel?: string;
   feeInfoButton?: { onClick: () => void };
+  /** Called when the fee goes in or out of its loading state (no gas estimate for the current request yet). */
+  onLoadingChange?: (isLoading: boolean) => void;
 };
 
 export function TransactionFee({
@@ -312,6 +320,7 @@ export function TransactionFee({
   analyticsEvents,
   feeLabel,
   feeInfoButton,
+  onLoadingChange,
 }: TransactionFeeProps) {
   const { defaultTxSpeed } = useDefaultTxSpeed({ chainId });
   const {
@@ -332,6 +341,10 @@ export function TransactionFee({
     transactionRequest,
     simulatedGasLimit,
   });
+
+  useEffect(() => {
+    onLoadingChange?.(isLoading);
+  }, [isLoading, onLoadingChange]);
 
   return (
     <Fee

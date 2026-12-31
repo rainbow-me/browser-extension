@@ -98,15 +98,17 @@ export async function estimateTransactionsGasLimit({
           }
         }
 
-        if (!gasEstimate) {
-          throw new Error(`Failed to estimate gas for ${step.label}`);
-        }
-
-        return gasEstimate;
+        // A step without a fallback leaves the estimate to the caller: the
+        // warning above is enough, it isn't an error
+        return gasEstimate || undefined;
       }) || [],
     );
 
-    return gasEstimates.reduce((acc, limit) => add(acc, limit), '0');
+    if (!gasEstimates.every(Boolean)) return undefined;
+    return gasEstimates.reduce<string>(
+      (acc, limit) => add(acc, limit || '0'),
+      '0',
+    );
   } catch (e) {
     logger.error(
       new RainbowError('[estimateTransactionsGasLimit]: Failed to estimate'),

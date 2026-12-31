@@ -5,7 +5,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Address } from 'viem';
 
-import { useEstimateGasLimit, useGasData } from '~/core/resources/gas';
+import {
+  isSameGasEstimateRequest,
+  useEstimateGasLimit,
+  useGasData,
+} from '~/core/resources/gas';
 import { isLegacyMeteorologyFeeData } from '~/core/resources/gas/classification';
 import { useEstimateApprovalGasLimit } from '~/core/resources/gas/estimateApprovalGasLimit';
 import { useEstimateSwapGasLimit } from '~/core/resources/gas/estimateSwapGasLimit';
@@ -25,6 +29,7 @@ import {
   parseCustomGasFeeLegacyParams,
   parseCustomGasFeeParams,
   parseGasFeeParamsBySpeed,
+  withMaxGasFee,
 } from '~/core/utils/gas';
 
 import { useDebounce } from './useDebounce';
@@ -36,17 +41,27 @@ const useGas = ({
   address,
   defaultSpeed = GasSpeed.NORMAL,
   estimatedGasLimit,
+  transactionGasLimit,
   transactionRequest,
   enabled,
   additionalTime,
+  requireEstimatedGasLimit = false,
 }: {
   chainId: ChainId;
   address?: Address;
   defaultSpeed?: GasSpeed;
+  /** The gas limit the displayed fee uses. */
   estimatedGasLimit?: string;
+  /**
+   * The gas limit the transaction is signed with, when it can be larger than
+   * estimatedGasLimit. The fees then carry maxGasFee for balance checks.
+   */
+  transactionGasLimit?: string;
   transactionRequest: TransactionRequest | null;
   enabled?: boolean;
   additionalTime?: number;
+  /** Show the loading fee state instead of a fee based on a default gas limit while there is no estimate. */
+  requireEstimatedGasLimit?: boolean;
 }) => {
   const { currentCurrency } = useCurrentCurrencyStore();
   const { data: gasData, isLoading } = useGasData({ chainId });
@@ -69,6 +84,12 @@ const useGas = ({
     gasData && !isLegacyMeteorologyFeeData(gasData) ? gasData : undefined;
   const feeType: 'legacy' | 'eip1559' = legacyGasData ? 'legacy' : 'eip1559';
   const debouncedEstimatedGasLimit = useDebounce(estimatedGasLimit, 500);
+  const debouncedTransactionGasLimit = useDebounce(transactionGasLimit, 500);
+  // When an estimate is required, go to the loading state as soon as it is
+  // missing rather than keep the previous (debounced) one for another 500ms.
+  const gasLimitForFee = requireEstimatedGasLimit
+    ? estimatedGasLimit && (debouncedEstimatedGasLimit || estimatedGasLimit)
+    : debouncedEstimatedGasLimit;
   const debouncedMaxPriorityFee = useDebounce(internalMaxPriorityFee, 300);
   const prevDebouncedMaxPriorityFee = usePrevious(debouncedMaxPriorityFee);
   const debouncedMaxBaseFee = useDebounce(internalMaxBaseFee, 300);
@@ -147,7 +168,13 @@ const useGas = ({
         currency: currentCurrency,
         secondsPerNewBlock,
       });
-      setCustomSpeed(newCustomSpeed);
+      setCustomSpeed(
+        withMaxGasFee(
+          newCustomSpeed,
+          estimatedGasLimit || chainGasUnits.basic.tokenTransfer,
+          estimatedGasLimit && transactionGasLimit,
+        ),
+      );
       return newCustomSpeed;
     },
     enabled:
@@ -195,7 +222,13 @@ const useGas = ({
         currency: currentCurrency,
         secondsPerNewBlock,
       });
-      setCustomSpeed(newCustomSpeed);
+      setCustomSpeed(
+        withMaxGasFee(
+          newCustomSpeed,
+          estimatedGasLimit || chainGasUnits.basic.tokenTransfer,
+          estimatedGasLimit && transactionGasLimit,
+        ),
+      );
       return newCustomSpeed;
     },
     enabled:
@@ -230,7 +263,13 @@ const useGas = ({
         currency: currentCurrency,
         waitTime: 0,
       });
-      setCustomLegacySpeed(newCustomSpeed);
+      setCustomLegacySpeed(
+        withMaxGasFee(
+          newCustomSpeed,
+          estimatedGasLimit || chainGasUnits.basic.tokenTransfer,
+          estimatedGasLimit && transactionGasLimit,
+        ),
+      );
       return newCustomSpeed;
     },
     enabled:
@@ -255,15 +294,30 @@ const useGas = ({
       : !!eip1559GasData?.data?.currentBaseFee;
     if (!hasGasPayload) return null;
 
-    const newGasFeeParamsBySpeed = parseGasFeeParamsBySpeed({
+    const gasLimit = gasLimitForFee || chainGasUnits.basic.tokenTransfer;
+    const parsedGasFeeParamsBySpeed = parseGasFeeParamsBySpeed({
       chainId,
       data: gasData,
-      gasLimit: debouncedEstimatedGasLimit || chainGasUnits.basic.tokenTransfer,
+      gasLimit,
       nativeAsset,
       currency: currentCurrency,
       optimismL1SecurityFee,
       additionalTime,
     });
+    // Only next to the displayed fee's own estimate, not the default above
+    const maxGasLimit = gasLimitForFee && debouncedTransactionGasLimit;
+    const newGasFeeParamsBySpeed = (
+      parsedGasFeeParamsBySpeed && maxGasLimit
+        ? Object.fromEntries(
+            Object.entries(parsedGasFeeParamsBySpeed).map(
+              ([speed, gasFeeParams]) => [
+                speed,
+                withMaxGasFee(gasFeeParams, gasLimit, maxGasLimit),
+              ],
+            ),
+          )
+        : parsedGasFeeParamsBySpeed
+    ) as typeof parsedGasFeeParamsBySpeed;
 
     if (
       customGasModified &&
@@ -280,7 +334,8 @@ const useGas = ({
     legacyGasData,
     eip1559GasData,
     chainId,
-    debouncedEstimatedGasLimit,
+    gasLimitForFee,
+    debouncedTransactionGasLimit,
     currentCurrency,
     optimismL1SecurityFee,
     additionalTime,
@@ -352,7 +407,7 @@ const useGas = ({
     gasFeeParamsBySpeed,
     setSelectedSpeed,
     selectedSpeed,
-    isLoading,
+    isLoading: isLoading || (requireEstimatedGasLimit && !gasLimitForFee),
     setCustomMaxBaseFee,
     setCustomMaxPriorityFee,
     setCustomGasPrice,
@@ -381,15 +436,22 @@ export const useTransactionGas = ({
 }) => {
   const useRpcEstimate =
     simulatedGasLimit === undefined || simulatedGasLimit === '';
+  const debouncedTransactionRequest = useDebounce(transactionRequest, 500);
   const { data: rpcEstimatedGasLimit } = useEstimateGasLimit(
     {
       chainId,
-      transactionRequest: useDebounce(transactionRequest, 500),
+      transactionRequest: debouncedTransactionRequest,
     },
     { enabled: useRpcEstimate },
   );
+  // Until the debounced request catches up with a new recipient, chain or
+  // calldata, the estimate belongs to the previous request: don't use it.
+  const rpcEstimateIsForRequest = isSameGasEstimateRequest(
+    { chainId, transactionRequest: debouncedTransactionRequest },
+    { chainId, transactionRequest },
+  );
   const estimatedGasLimit = useRpcEstimate
-    ? rpcEstimatedGasLimit
+    ? (rpcEstimateIsForRequest && rpcEstimatedGasLimit) || undefined
     : simulatedGasLimit;
   return useGas({
     chainId,
@@ -398,6 +460,7 @@ export const useTransactionGas = ({
     estimatedGasLimit,
     transactionRequest,
     enabled: true,
+    requireEstimatedGasLimit: true,
   });
 };
 
@@ -418,7 +481,7 @@ export const useSwapGas = ({
   enabled?: boolean;
   quoteServiceTime?: number;
 }) => {
-  const { data: estimatedGasLimit } = useEstimateSwapGasLimit({
+  const { data: swapGasLimits } = useEstimateSwapGasLimit({
     chainId,
     quote,
     assetToSell,
@@ -444,7 +507,8 @@ export const useSwapGas = ({
   return useGas({
     chainId,
     defaultSpeed,
-    estimatedGasLimit,
+    estimatedGasLimit: swapGasLimits?.feeEstimateGasLimit,
+    transactionGasLimit: swapGasLimits?.transactionGasLimit,
     transactionRequest,
     enabled,
     additionalTime: quoteServiceTime,

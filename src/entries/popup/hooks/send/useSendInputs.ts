@@ -14,9 +14,29 @@ import {
   convertRawAmountToBalance,
   lessThan,
   minus,
-  multiply,
   toFixedDecimals,
 } from '~/core/utils/numbers';
+
+/**
+ * Largest raw amount of `asset` that can be sent. For the native asset the
+ * selected gas fee is reserved. That fee is gasLimit * maxFeePerGas (gasPrice
+ * on legacy chains) where gasLimit comes from estimateGasWithPadding, the same
+ * function the submit path uses for the signed gas limit. The fee can still
+ * move before signing, so the submit recomputes a max native amount from the
+ * signed gas (sendTransaction's maxNativeBalance).
+ */
+export const getMaxSendableRawAmount = ({
+  balanceRawAmount,
+  gasFeeRawAmount,
+  isNativeAsset,
+}: {
+  balanceRawAmount: string;
+  gasFeeRawAmount: string;
+  isNativeAsset?: boolean;
+}) =>
+  isNativeAsset && lessThan(gasFeeRawAmount, balanceRawAmount)
+    ? toFixedDecimals(minus(balanceRawAmount, gasFeeRawAmount), 0)
+    : balanceRawAmount;
 
 export const useSendInputs = ({
   asset,
@@ -31,6 +51,13 @@ export const useSendInputs = ({
   const [independentField, setIndependentField] = useState<'native' | 'asset'>(
     'asset',
   );
+  // What the last Max press set. The amount stays "max" until it is edited or
+  // the asset or field changes, so the submit can recompute it from the signed gas.
+  const [maxAmountSet, setMaxAmountSet] = useState<{
+    assetUniqueId?: string;
+    field: 'native' | 'asset';
+    amount: string;
+  }>();
 
   const dependentAmountDisplay = useMemo(() => {
     if (independentField === 'asset') {
@@ -126,12 +153,11 @@ export const useSendInputs = ({
       asset?.balance?.amount || '0',
       asset?.decimals || 18,
     );
-    const rawAssetBalanceAmount =
-      asset?.isNativeAsset &&
-      lessThan(selectedGas?.gasFee?.amount, assetBalanceAmount)
-        ? minus(assetBalanceAmount, multiply(selectedGas?.gasFee?.amount, 1))
-        : assetBalanceAmount;
-    return rawAssetBalanceAmount;
+    return getMaxSendableRawAmount({
+      balanceRawAmount: assetBalanceAmount,
+      gasFeeRawAmount: selectedGas?.gasFee?.amount,
+      isNativeAsset: asset?.isNativeAsset,
+    });
   }, [
     asset?.balance?.amount,
     asset?.decimals,
@@ -145,14 +171,11 @@ export const useSendInputs = ({
       asset?.decimals || 18,
     );
 
-    const rawAssetBalanceAmount =
-      asset?.isNativeAsset &&
-      lessThan(selectedGas?.gasFee?.amount, assetBalanceAmount)
-        ? toFixedDecimals(
-            minus(assetBalanceAmount, multiply(selectedGas?.gasFee?.amount, 1)),
-            0,
-          )
-        : assetBalanceAmount;
+    const rawAssetBalanceAmount = getMaxSendableRawAmount({
+      balanceRawAmount: assetBalanceAmount,
+      gasFeeRawAmount: selectedGas?.gasFee?.amount,
+      isNativeAsset: asset?.isNativeAsset,
+    });
 
     const assetBalance = convertRawAmountToBalance(rawAssetBalanceAmount, {
       decimals: asset?.decimals || 18,
@@ -174,16 +197,28 @@ export const useSendInputs = ({
 
     setIndependentAmount(newValue);
     setInputValue(newValue);
+    setMaxAmountSet({
+      assetUniqueId: asset?.uniqueId,
+      field: independentField,
+      amount: newValue,
+    });
   }, [
     asset?.balance?.amount,
     asset?.decimals,
     asset?.isNativeAsset,
     asset?.price?.value,
+    asset?.uniqueId,
     currentCurrency,
     independentField,
     selectedGas,
     setInputValue,
   ]);
+
+  const isMaxAmount =
+    !!maxAmountSet &&
+    maxAmountSet.assetUniqueId === asset?.uniqueId &&
+    maxAmountSet.field === independentField &&
+    maxAmountSet.amount === independentAmount;
 
   return {
     assetAmount,
@@ -194,6 +229,7 @@ export const useSendInputs = ({
     dependentAmountDisplay,
     independentAmountDisplay,
     setMaxAssetAmount,
+    isMaxAmount,
     setIndependentAmount,
     setIndependentField,
     switchIndependentField,

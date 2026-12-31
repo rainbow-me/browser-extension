@@ -24,7 +24,10 @@ import { updateViemClientsWrapper } from '../viem';
 import { getProvider } from '../viem/clientToProvider';
 
 import { walletExecuteRap } from './execute';
-import { createUnlockAndSwapRap, estimateUnlockAndSwap } from './unlockAndSwap';
+import {
+  createUnlockAndSwapRap,
+  estimateUnlockAndSwapGasLimits,
+} from './unlockAndSwap';
 
 let swapGasLimit = 0;
 
@@ -188,13 +191,14 @@ beforeAll(async () => {
 test.todo(
   '[rap/unlockAndSwap] :: estimate unlock and swap rap without unlock',
   async () => {
-    const gasLimit = await estimateUnlockAndSwap({
-      quote: doesntNeedUnlockQuote,
-      chainId: 1,
-      assetToSell: ETH_MAINNET_ASSET,
-      sellAmount: '1000000000000000000',
-      assetToBuy: USDC_MAINNET_ASSET,
-    });
+    const { transactionGasLimit: gasLimit } =
+      await estimateUnlockAndSwapGasLimits({
+        quote: doesntNeedUnlockQuote,
+        chainId: 1,
+        assetToSell: ETH_MAINNET_ASSET,
+        sellAmount: '1000000000000000000',
+        assetToBuy: USDC_MAINNET_ASSET,
+      });
     expect(Number(gasLimit)).toBeGreaterThan(0);
     swapGasLimit = Number(gasLimit);
   },
@@ -203,13 +207,14 @@ test.todo(
 test.todo(
   '[rap/unlockAndSwap] :: estimate unlock and swap rap with unlock',
   async () => {
-    const gasLimit = await estimateUnlockAndSwap({
-      quote: needsUnlockQuote,
-      chainId: 1,
-      assetToSell: ENS_MAINNET_ASSET,
-      sellAmount: '1000000000000000000',
-      assetToBuy: USDC_MAINNET_ASSET,
-    });
+    const { transactionGasLimit: gasLimit } =
+      await estimateUnlockAndSwapGasLimits({
+        quote: needsUnlockQuote,
+        chainId: 1,
+        assetToSell: ENS_MAINNET_ASSET,
+        sellAmount: '1000000000000000000',
+        assetToBuy: USDC_MAINNET_ASSET,
+      });
     expect(Number(gasLimit)).toBeGreaterThan(0);
     expect(Number(gasLimit)).toBeGreaterThan(swapGasLimit);
   },

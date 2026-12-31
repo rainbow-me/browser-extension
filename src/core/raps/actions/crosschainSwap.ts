@@ -62,18 +62,15 @@ export const estimateCrosschainSwapGasLimit = async ({
   try {
     if (requiresApprove) {
       if (CHAIN_IDS_WITH_TRACE_SUPPORT.includes(chainId)) {
-        try {
-          const gasLimitWithFakeApproval =
-            await estimateSwapGasLimitWithFakeApproval(
-              chainId,
-              provider,
-              quote,
-            );
-          return gasLimitWithFakeApproval;
-        } catch (e) {
-          const routeGasLimit = getCrosschainSwapDefaultGasLimit(quote);
-          if (routeGasLimit) return routeGasLimit;
-        }
+        // A failed search signs with the quote's limit, as it did when the
+        // search picked that fallback itself
+        return (
+          (await estimateSwapGasLimitWithFakeApproval(
+            chainId,
+            provider,
+            quote,
+          )) || getDefaultGasLimitForTrade(quote, chainId)
+        );
       }
 
       return (

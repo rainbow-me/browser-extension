@@ -7,8 +7,10 @@ import {
 import { add } from '../utils/numbers';
 
 import {
+  type SwapGasLimitEstimate,
+  createSwapGasLimitEstimate,
   estimateApprove,
-  estimateSwapGasLimit,
+  estimateSwapGasLimits,
   needsTokenApproval,
 } from './actions';
 import { estimateUnlockAndSwap as estimateUnlockAndSwapSteps } from './actions/swap';
@@ -38,14 +40,18 @@ function isNativeSellToken(sellTokenAddress: string): boolean {
   return sellTokenAddress.toLowerCase() === ETH_ADDRESS.toLowerCase();
 }
 
-export const estimateUnlockAndSwap = async (
+/**
+ * The gas limits for approve (if needed) plus swap: the one the transactions
+ * are signed with, and the one the displayed fee uses.
+ */
+export const estimateUnlockAndSwapGasLimits = async (
   swapParameters: RapSwapActionParameters<'swap'>,
-) => {
+): Promise<SwapGasLimitEstimate> => {
   const { sellAmount, quote, chainId, assetToSell } = swapParameters;
 
   const allowanceTargetAddress = resolveAllowanceTargetAddress(quote);
 
-  let gasLimits: (string | number)[] = [];
+  let unlockGasLimit = '0';
   let requiresApprove = false;
 
   if (allowanceTargetAddress) {
@@ -73,29 +79,27 @@ export const estimateUnlockAndSwap = async (
     });
 
     if (gasLimitFromMetadata) {
-      return gasLimitFromMetadata;
+      return createSwapGasLimitEstimate(gasLimitFromMetadata);
     }
 
-    const unlockGasLimit = await estimateApprove({
+    unlockGasLimit = await estimateApprove({
       owner: quote.from,
       tokenAddress: quote.sellTokenAddress,
       spender: allowanceTargetAddress,
       chainId,
     });
-    gasLimits = gasLimits.concat(unlockGasLimit);
   }
 
-  const swapGasLimit = await estimateSwapGasLimit({
+  const swapGasLimits = await estimateSwapGasLimits({
     chainId,
     requiresApprove,
     quote,
   });
 
-  const gasLimit = gasLimits
-    .concat(swapGasLimit)
-    .reduce((acc, limit) => add(acc, limit), '0');
-
-  return gasLimit.toString();
+  return createSwapGasLimitEstimate(
+    add(unlockGasLimit, swapGasLimits.transactionGasLimit).toString(),
+    add(unlockGasLimit, swapGasLimits.feeEstimateGasLimit).toString(),
+  );
 };
 
 export const createUnlockAndSwapRap = async (

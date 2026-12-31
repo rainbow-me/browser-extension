@@ -6,6 +6,7 @@ import { ChainId } from '~/core/types/chains';
 import { GasFeeLegacyParams, GasFeeParams } from '~/core/types/gas';
 import { getChain } from '~/core/utils/chains';
 import { toWei } from '~/core/utils/ethereum';
+import { getGasFeeForBalanceCheck } from '~/core/utils/gas';
 import {
   add,
   convertAmountToRawAmount,
@@ -53,22 +54,24 @@ export const useSwapValidations = ({
     return true;
   }, [assetToSell, assetToSellValue]);
 
+  // The swap can be signed with a larger gas limit than the displayed fee uses
+  const gasFeeForBalanceCheck = getGasFeeForBalanceCheck(selectedGas);
   const enoughNativeAssetBalanceForGas = useMemo(() => {
     if (assetToSell?.isNativeAsset) {
       return lessOrEqualThan(
-        add(toWei(assetToSellValue || '0'), selectedGas?.gasFee?.amount || '0'),
+        add(toWei(assetToSellValue || '0'), gasFeeForBalanceCheck || '0'),
         toWei(userNativeAsset?.balance?.amount || '0'),
       );
     }
     return lessThan(
-      selectedGas?.gasFee?.amount || '0',
+      gasFeeForBalanceCheck || '0',
       toWei(userNativeAsset?.balance?.amount || '0'),
     );
   }, [
     assetToSell?.isNativeAsset,
     assetToSellValue,
     userNativeAsset?.balance?.amount,
-    selectedGas?.gasFee?.amount,
+    gasFeeForBalanceCheck,
   ]);
 
   const buttonLabel = useMemo(() => {

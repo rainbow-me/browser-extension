@@ -163,33 +163,56 @@ export const assetNeedsUnlocking = async ({
   return needsUnlocking;
 };
 
-export const estimateApprove = async ({
-  owner,
-  tokenAddress,
-  spender,
-  chainId,
-}: {
+type EstimateApproveArgs = {
   owner: Address;
   tokenAddress: Address;
   spender: Address;
   chainId: ChainId;
-}): Promise<string> => {
-  const chainGasUnits = useNetworkStore.getState().getChainGasUnits(chainId);
+};
+
+/**
+ * Estimates an unlimited approval and throws when the node can't. Use it for
+ * the gas limit you sign: after Glamsterdam (EIP-8037) a first approval on
+ * mainnet needs ~130k, so a fixed fallback would fail on chain and still
+ * charge the fee.
+ */
+export const estimateApproveGasLimit = async ({
+  owner,
+  tokenAddress,
+  spender,
+  chainId,
+}: EstimateApproveArgs): Promise<string> => {
+  const provider = getProvider({ chainId });
+  const tokenContract = new Contract(tokenAddress, erc20Abi, provider);
+  const gasLimit = await tokenContract.estimateGas.approve(
+    spender,
+    maxUint256,
+    {
+      from: owner,
+    },
+  );
+  if (!gasLimit) {
+    throw new RainbowError('unlock: approval gas estimate is empty');
+  }
+  return gasLimit.toString();
+};
+
+/**
+ * Estimates an unlimited approval for fee display, with a fallback when the
+ * node can't. Never sign its result: see estimateApproveGasLimit.
+ */
+export const estimateApprove = async (
+  args: EstimateApproveArgs,
+): Promise<string> => {
   try {
-    const provider = getProvider({ chainId });
-    const tokenContract = new Contract(tokenAddress, erc20Abi, provider);
-    const gasLimit = await tokenContract.estimateGas.approve(
-      spender,
-      maxUint256,
-      {
-        from: owner,
-      },
-    );
-    return gasLimit ? gasLimit.toString() : `${chainGasUnits.basic.approval}`;
+    return await estimateApproveGasLimit(args);
   } catch (error) {
     logger.error(new RainbowError('unlock: error estimateApprove'), {
       message: (error as Error)?.message,
     });
+    const chainGasUnits = useNetworkStore
+      .getState()
+      .getChainGasUnits(args.chainId);
     return `${chainGasUnits.basic.approval}`;
   }
 };
@@ -376,7 +399,9 @@ export const unlock = async ({
 
   let gasLimit;
   try {
-    gasLimit = await estimateApprove({
+    // No fallback: a failed estimate stops the swap before signing, and the
+    // user can retry
+    gasLimit = await estimateApproveGasLimit({
       owner: parameters.fromAddress,
       tokenAddress: assetAddress,
       spender: contractAddress,
