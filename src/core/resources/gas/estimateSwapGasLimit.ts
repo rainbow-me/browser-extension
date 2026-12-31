@@ -6,8 +6,12 @@ import {
 } from '@rainbow-me/swaps';
 import { useQuery } from '@tanstack/react-query';
 
+import {
+  type SwapGasLimitEstimate,
+  createSwapGasLimitEstimate,
+} from '~/core/raps/actions';
 import { estimateUnlockAndCrosschainSwap } from '~/core/raps/unlockAndCrosschainSwap';
-import { estimateUnlockAndSwap } from '~/core/raps/unlockAndSwap';
+import { estimateUnlockAndSwapGasLimits } from '~/core/raps/unlockAndSwap';
 import {
   QueryConfig,
   QueryFunctionArgs,
@@ -23,9 +27,7 @@ import { ChainId } from '~/core/types/chains';
 // Query Types
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-type EstimateSwapGasLimitResponse = {
-  gasLimit: string;
-};
+type EstimateSwapGasLimitResponse = SwapGasLimitEstimate;
 
 type EstimateSwapGasLimitArgs = {
   chainId: ChainId;
@@ -46,7 +48,8 @@ const estimateSwapGasLimitQueryKey = ({
   createQueryKey(
     'estimateSwapGasLimit',
     { chainId, quote, assetToSell, assetToBuy },
-    { persisterVersion: 1 },
+    // 2: the result went from one gas limit to SwapGasLimitEstimate
+    { persisterVersion: 2 },
   );
 
 type EstimateSwapGasLimitQueryKey = ReturnType<
@@ -58,34 +61,41 @@ type EstimateSwapGasLimitQueryKey = ReturnType<
 
 async function estimateSwapGasLimitQueryFunction({
   queryKey: [{ chainId, quote, assetToSell, assetToBuy }],
-}: QueryFunctionArgs<typeof estimateSwapGasLimitQueryKey>) {
+}: QueryFunctionArgs<
+  typeof estimateSwapGasLimitQueryKey
+>): Promise<SwapGasLimitEstimate> {
+  const basicSwapEstimate = () =>
+    createSwapGasLimitEstimate(
+      useNetworkStore.getState().getChainGasUnits(chainId).basic.swap,
+    );
   if (!quote || (quote as QuoteError).error || !assetToSell || !assetToBuy) {
-    const chainGasUnits = useNetworkStore.getState().getChainGasUnits(chainId);
-    return chainGasUnits.basic.swap;
+    return basicSwapEstimate();
   }
   const q = quote as Quote | CrosschainQuote;
-  const gasLimit =
-    q.swapType === SwapType.crossChain
-      ? await estimateUnlockAndCrosschainSwap({
-          chainId,
-          quote: q as CrosschainQuote,
-          sellAmount: q.sellAmount.toString(),
-          assetToBuy,
-          assetToSell,
-        })
-      : await estimateUnlockAndSwap({
-          chainId,
-          quote: q as Quote,
-          sellAmount: q.sellAmount.toString(),
-          assetToBuy,
-          assetToSell,
-        });
-
-  if (!gasLimit) {
-    const chainGasUnits = useNetworkStore.getState().getChainGasUnits(chainId);
-    return chainGasUnits.basic.swap;
+  if (q.swapType === SwapType.crossChain) {
+    const gasLimit = await estimateUnlockAndCrosschainSwap({
+      chainId,
+      quote: q as CrosschainQuote,
+      sellAmount: q.sellAmount.toString(),
+      assetToBuy,
+      assetToSell,
+    });
+    return gasLimit
+      ? createSwapGasLimitEstimate(gasLimit)
+      : basicSwapEstimate();
   }
-  return gasLimit;
+
+  const gasLimits = await estimateUnlockAndSwapGasLimits({
+    chainId,
+    quote: q as Quote,
+    sellAmount: q.sellAmount.toString(),
+    assetToBuy,
+    assetToSell,
+  });
+  if (!gasLimits.transactionGasLimit || !gasLimits.feeEstimateGasLimit) {
+    return basicSwapEstimate();
+  }
+  return gasLimits;
 }
 
 type EstimateSwapGasLimitResult = QueryFunctionResult<

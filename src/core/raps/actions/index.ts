@@ -1,4 +1,11 @@
-export { estimateSwapGasLimit, executeSwap, swap } from './swap';
+export {
+  createSwapGasLimitEstimate,
+  estimateSwapGasLimit,
+  estimateSwapGasLimits,
+  executeSwap,
+  swap,
+  type SwapGasLimitEstimate,
+} from './swap';
 export {
   assetNeedsUnlocking,
   estimateApprove,

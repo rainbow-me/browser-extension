@@ -793,7 +793,44 @@ export const parseGasFeeParamsBySpeed = ({
 export const gasFeeParamsChanged = (
   gasFeeParams1: GasFeeParams | GasFeeLegacyParams,
   gasFeeParams2: GasFeeParams | GasFeeLegacyParams,
-) => gasFeeParams1?.gasFee?.amount !== gasFeeParams2?.gasFee?.amount;
+) =>
+  gasFeeParams1?.gasFee?.amount !== gasFeeParams2?.gasFee?.amount ||
+  gasFeeParams1?.maxGasFee?.amount !== gasFeeParams2?.maxGasFee?.amount;
+
+/**
+ * Adds maxGasFee when the transaction is signed with a larger gas limit than
+ * the one the params' gasFee was computed for. gasFee stays what we show.
+ */
+export const withMaxGasFee = <T extends GasFeeParams | GasFeeLegacyParams>(
+  gasFeeParams: T,
+  gasLimit: string,
+  transactionGasLimit?: string,
+): T => {
+  if (!transactionGasLimit || !greaterThan(transactionGasLimit, gasLimit)) {
+    return gasFeeParams;
+  }
+  const feePerGas =
+    'gasPrice' in gasFeeParams
+      ? gasFeeParams.gasPrice.amount
+      : add(
+          gasFeeParams.maxBaseFee.amount,
+          gasFeeParams.maxPriorityFeePerGas.amount,
+        );
+  const extraGas = new BigNumber(transactionGasLimit)
+    .minus(gasLimit)
+    .toFixed(0);
+  return {
+    ...gasFeeParams,
+    maxGasFee: {
+      amount: add(gasFeeParams.gasFee.amount, multiply(extraGas, feePerGas)),
+    },
+  };
+};
+
+/** The most the transaction can spend on gas, for balance checks. */
+export const getGasFeeForBalanceCheck = (
+  gasFeeParams?: GasFeeParams | GasFeeLegacyParams,
+) => gasFeeParams?.maxGasFee?.amount ?? gasFeeParams?.gasFee?.amount;
 
 export const getBaseFeeTrendParams = (trend: number) => {
   switch (trend) {

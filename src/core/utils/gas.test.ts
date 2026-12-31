@@ -4,8 +4,19 @@ import { describe, expect, test, vi } from 'vitest';
 
 import { useNetworkStore } from '~/core/state/networks/networks';
 import { ChainId } from '~/core/types/chains';
+import {
+  type GasFeeLegacyParams,
+  type GasFeeParams,
+  GasSpeed,
+} from '~/core/types/gas';
 
-import { estimateGasWithPadding, getMaxNativeValueForSignedGas } from './gas';
+import {
+  estimateGasWithPadding,
+  gasFeeParamsChanged,
+  getGasFeeForBalanceCheck,
+  getMaxNativeValueForSignedGas,
+  withMaxGasFee,
+} from './gas';
 
 const FROM = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const TO = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
@@ -182,5 +193,83 @@ describe('getMaxNativeValueForSignedGas', () => {
         feePerGas: FEE_PER_GAS,
       }),
     ).toThrow('insufficient funds for gas');
+  });
+});
+
+describe('withMaxGasFee', () => {
+  // 2 gwei max base fee + 1 gwei tip: 3 gwei a gas
+  const eip1559Params = (gasFeeAmount: string): GasFeeParams => ({
+    maxBaseFee: { amount: '2000000000', display: '2', gwei: '2' },
+    maxPriorityFeePerGas: { amount: '1000000000', display: '1', gwei: '1' },
+    option: GasSpeed.NORMAL,
+    estimatedTime: { amount: 12, display: '~ 12 sec' },
+    display: '',
+    transactionGasParams: {
+      maxPriorityFeePerGas: '0x3b9aca00',
+      maxFeePerGas: '0xb2d05e00',
+    },
+    gasFee: { amount: gasFeeAmount, display: '' },
+  });
+
+  test('adds the extra gas the transaction can spend at the max fee', () => {
+    // Shown for 300k gas, signed with 600k: 300k more at 3 gwei
+    const params = withMaxGasFee(
+      eip1559Params('900000000000000'),
+      '300000',
+      '600000',
+    );
+
+    expect(params.gasFee.amount).toBe('900000000000000');
+    expect(params.maxGasFee?.amount).toBe('1800000000000000');
+    expect(getGasFeeForBalanceCheck(params)).toBe('1800000000000000');
+  });
+
+  test('keeps an L1 security fee that gasFee already includes', () => {
+    // gasFee: 300k × 3 gwei + 0.0001 ETH L1 fee
+    const params = withMaxGasFee(
+      eip1559Params('1000000000000000'),
+      '300000',
+      '600000',
+    );
+
+    expect(params.maxGasFee?.amount).toBe('1900000000000000');
+  });
+
+  test('uses the gas price on legacy chains', () => {
+    const legacyParams: GasFeeLegacyParams = {
+      gasPrice: { amount: '5000000000', display: '5', gwei: '5' },
+      option: GasSpeed.NORMAL,
+      estimatedTime: { amount: 3, display: '~ 3 sec' },
+      display: '',
+      transactionGasParams: { gasPrice: '0x12a05f200' },
+      gasFee: { amount: '1000000000000000', display: '' },
+    };
+    const params = withMaxGasFee(legacyParams, '200000', '500000');
+
+    expect(params.maxGasFee?.amount).toBe('2500000000000000');
+  });
+
+  test.each([
+    ['no transaction limit', undefined],
+    ['the same limit', '300000'],
+    ['a smaller limit', '250000'],
+  ])('adds nothing with %s', (_, transactionGasLimit) => {
+    const params = withMaxGasFee(
+      eip1559Params('900000000000000'),
+      '300000',
+      transactionGasLimit,
+    );
+
+    expect(params.maxGasFee).toBeUndefined();
+    expect(getGasFeeForBalanceCheck(params)).toBe('900000000000000');
+  });
+
+  test('a change in the max fee alone counts as a change', () => {
+    const shown = eip1559Params('900000000000000');
+
+    expect(
+      gasFeeParamsChanged(shown, withMaxGasFee(shown, '300000', '600000')),
+    ).toBe(true);
+    expect(gasFeeParamsChanged(shown, { ...shown })).toBe(false);
   });
 });

@@ -29,6 +29,7 @@ import {
   parseCustomGasFeeLegacyParams,
   parseCustomGasFeeParams,
   parseGasFeeParamsBySpeed,
+  withMaxGasFee,
 } from '~/core/utils/gas';
 
 import { useDebounce } from './useDebounce';
@@ -40,6 +41,7 @@ const useGas = ({
   address,
   defaultSpeed = GasSpeed.NORMAL,
   estimatedGasLimit,
+  transactionGasLimit,
   transactionRequest,
   enabled,
   additionalTime,
@@ -48,7 +50,13 @@ const useGas = ({
   chainId: ChainId;
   address?: Address;
   defaultSpeed?: GasSpeed;
+  /** The gas limit the displayed fee uses. */
   estimatedGasLimit?: string;
+  /**
+   * The gas limit the transaction is signed with, when it can be larger than
+   * estimatedGasLimit. The fees then carry maxGasFee for balance checks.
+   */
+  transactionGasLimit?: string;
   transactionRequest: TransactionRequest | null;
   enabled?: boolean;
   additionalTime?: number;
@@ -76,6 +84,7 @@ const useGas = ({
     gasData && !isLegacyMeteorologyFeeData(gasData) ? gasData : undefined;
   const feeType: 'legacy' | 'eip1559' = legacyGasData ? 'legacy' : 'eip1559';
   const debouncedEstimatedGasLimit = useDebounce(estimatedGasLimit, 500);
+  const debouncedTransactionGasLimit = useDebounce(transactionGasLimit, 500);
   // When an estimate is required, go to the loading state as soon as it is
   // missing rather than keep the previous (debounced) one for another 500ms.
   const gasLimitForFee = requireEstimatedGasLimit
@@ -159,7 +168,13 @@ const useGas = ({
         currency: currentCurrency,
         secondsPerNewBlock,
       });
-      setCustomSpeed(newCustomSpeed);
+      setCustomSpeed(
+        withMaxGasFee(
+          newCustomSpeed,
+          estimatedGasLimit || chainGasUnits.basic.tokenTransfer,
+          estimatedGasLimit && transactionGasLimit,
+        ),
+      );
       return newCustomSpeed;
     },
     enabled:
@@ -207,7 +222,13 @@ const useGas = ({
         currency: currentCurrency,
         secondsPerNewBlock,
       });
-      setCustomSpeed(newCustomSpeed);
+      setCustomSpeed(
+        withMaxGasFee(
+          newCustomSpeed,
+          estimatedGasLimit || chainGasUnits.basic.tokenTransfer,
+          estimatedGasLimit && transactionGasLimit,
+        ),
+      );
       return newCustomSpeed;
     },
     enabled:
@@ -242,7 +263,13 @@ const useGas = ({
         currency: currentCurrency,
         waitTime: 0,
       });
-      setCustomLegacySpeed(newCustomSpeed);
+      setCustomLegacySpeed(
+        withMaxGasFee(
+          newCustomSpeed,
+          estimatedGasLimit || chainGasUnits.basic.tokenTransfer,
+          estimatedGasLimit && transactionGasLimit,
+        ),
+      );
       return newCustomSpeed;
     },
     enabled:
@@ -267,15 +294,30 @@ const useGas = ({
       : !!eip1559GasData?.data?.currentBaseFee;
     if (!hasGasPayload) return null;
 
-    const newGasFeeParamsBySpeed = parseGasFeeParamsBySpeed({
+    const gasLimit = gasLimitForFee || chainGasUnits.basic.tokenTransfer;
+    const parsedGasFeeParamsBySpeed = parseGasFeeParamsBySpeed({
       chainId,
       data: gasData,
-      gasLimit: gasLimitForFee || chainGasUnits.basic.tokenTransfer,
+      gasLimit,
       nativeAsset,
       currency: currentCurrency,
       optimismL1SecurityFee,
       additionalTime,
     });
+    // Only next to the displayed fee's own estimate, not the default above
+    const maxGasLimit = gasLimitForFee && debouncedTransactionGasLimit;
+    const newGasFeeParamsBySpeed = (
+      parsedGasFeeParamsBySpeed && maxGasLimit
+        ? Object.fromEntries(
+            Object.entries(parsedGasFeeParamsBySpeed).map(
+              ([speed, gasFeeParams]) => [
+                speed,
+                withMaxGasFee(gasFeeParams, gasLimit, maxGasLimit),
+              ],
+            ),
+          )
+        : parsedGasFeeParamsBySpeed
+    ) as typeof parsedGasFeeParamsBySpeed;
 
     if (
       customGasModified &&
@@ -293,6 +335,7 @@ const useGas = ({
     eip1559GasData,
     chainId,
     gasLimitForFee,
+    debouncedTransactionGasLimit,
     currentCurrency,
     optimismL1SecurityFee,
     additionalTime,
@@ -438,7 +481,7 @@ export const useSwapGas = ({
   enabled?: boolean;
   quoteServiceTime?: number;
 }) => {
-  const { data: estimatedGasLimit } = useEstimateSwapGasLimit({
+  const { data: swapGasLimits } = useEstimateSwapGasLimit({
     chainId,
     quote,
     assetToSell,
@@ -464,7 +507,8 @@ export const useSwapGas = ({
   return useGas({
     chainId,
     defaultSpeed,
-    estimatedGasLimit,
+    estimatedGasLimit: swapGasLimits?.feeEstimateGasLimit,
+    transactionGasLimit: swapGasLimits?.transactionGasLimit,
     transactionRequest,
     enabled,
     additionalTime: quoteServiceTime,

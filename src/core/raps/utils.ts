@@ -215,22 +215,28 @@ export const getClosestGasEstimate = async (
   return '-1';
 };
 
+/**
+ * A typical swap's gas on the chain, from the backend's gas units. The fee shown
+ * for a swap we couldn't estimate uses it, while the transaction keeps the
+ * quote's larger defaultGasLimit.
+ */
+export const getFallbackGasLimitForTrade = (chainId: ChainId): string => {
+  const chainGasUnits = useNetworkStore.getState().getChainGasUnits(chainId);
+  return multiply(chainGasUnits.basic.swap, EXTRA_GAS_PADDING);
+};
+
 export const getDefaultGasLimitForTrade = (
   quote: Quote | CrosschainQuote,
   chainId: ChainId,
 ): string => {
-  const chainGasUnits = useNetworkStore.getState().getChainGasUnits(chainId);
-  return (
-    quote?.defaultGasLimit ||
-    multiply(chainGasUnits.basic.swap, EXTRA_GAS_PADDING)
-  );
+  return quote?.defaultGasLimit || getFallbackGasLimitForTrade(chainId);
 };
 
 export const estimateSwapGasLimitWithFakeApproval = async (
   chainId: number,
   provider: Provider,
   quote: Quote | CrosschainQuote,
-): Promise<string> => {
+): Promise<string | undefined> => {
   let stateDiff: unknown;
 
   try {
@@ -276,7 +282,9 @@ export const estimateSwapGasLimitWithFakeApproval = async (
   } catch (e) {
     //
   }
-  return getDefaultGasLimitForTrade(quote, chainId);
+  // The caller picks the fallback, so it can tell the transaction's gas limit
+  // from the one the fee display uses
+  return undefined;
 };
 
 export const populateSwap = async ({

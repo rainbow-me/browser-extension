@@ -22,6 +22,11 @@ export interface GasFeeLegacyParams {
   display: string;
   transactionGasParams: TransactionLegacyGasParams;
   gasFee: { amount: string; display: string };
+  /**
+   * Set only when the transaction is signed with a larger gas limit than the
+   * one gasFee uses: the fee it can spend at most. Balance checks use it.
+   */
+  maxGasFee?: { amount: string };
 }
 
 export type GasFeeLegacyParamsBySpeed = {
@@ -41,6 +46,11 @@ export interface GasFeeParams {
   display: string;
   transactionGasParams: TransactionGasParams;
   gasFee: { amount: string; display: string };
+  /**
+   * Set only when the transaction is signed with a larger gas limit than the
+   * one gasFee uses: the fee it can spend at most. Balance checks use it.
+   */
+  maxGasFee?: { amount: string };
 }
 
 export type GasFeeParamsBySpeed = {
