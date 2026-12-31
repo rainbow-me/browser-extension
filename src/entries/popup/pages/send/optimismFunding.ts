@@ -13,15 +13,7 @@ type Asset = Pick<
 const positive = (value?: string) =>
   !!value && /^(?:\d+|\d*\.\d+)$/.test(value) && /[1-9]/.test(value);
 
-export function getOptimismFundingRoute({
-  asset,
-  assetAmount,
-  visibleAssets,
-  activeChainId,
-  gasFee,
-  enoughAssetBalance,
-  enoughNativeAssetForGas,
-}: {
+type FundingInput = {
   asset: Asset | null;
   assetAmount?: string;
   visibleAssets: Asset[];
@@ -29,29 +21,52 @@ export function getOptimismFundingRoute({
   gasFee?: string;
   enoughAssetBalance?: boolean;
   enoughNativeAssetForGas: boolean;
-}) {
+};
+
+const hasNativeBalance = (assets: Asset[], chainId: ChainId) =>
+  assets.some(
+    (token) =>
+      token.chainId === chainId &&
+      token.isNativeAsset &&
+      token.decimals === 18 &&
+      positive(token.balance.amount),
+  );
+
+const isOptimismSend = ({ activeChainId, asset, assetAmount }: FundingInput) =>
+  activeChainId === ChainId.optimism &&
+  asset?.chainId === ChainId.optimism &&
+  !asset.isNativeAsset &&
+  asset.decimals === 6 &&
+  asset.address.toLowerCase() === optimismUsdc &&
+  positive(assetAmount);
+
+// The asset list omits zero balances, so useGas can have no native asset
+// to price. Absence from the list alone is not evidence of zero ETH.
+export const needsOptimismGasCheck = (input: FundingInput) =>
+  isOptimismSend(input) &&
+  input.gasFee === undefined &&
+  input.enoughAssetBalance === true &&
+  !input.enoughNativeAssetForGas &&
+  !hasNativeBalance(input.visibleAssets, ChainId.optimism) &&
+  hasNativeBalance(input.visibleAssets, ChainId.base);
+
+export function getOptimismFundingRoute(
+  input: FundingInput,
+  optimismBalance?: bigint,
+) {
+  const { visibleAssets, gasFee, enoughAssetBalance, enoughNativeAssetForGas } =
+    input;
   if (
-    activeChainId !== ChainId.optimism ||
-    asset?.chainId !== ChainId.optimism ||
-    asset.isNativeAsset ||
-    asset.decimals !== 6 ||
-    asset.address.toLowerCase() !== optimismUsdc ||
-    !positive(assetAmount) ||
-    !positive(gasFee) ||
+    !isOptimismSend(input) ||
+    (!positive(gasFee) &&
+      !(optimismBalance === 0n && needsOptimismGasCheck(input))) ||
     enoughAssetBalance === undefined ||
     (enoughAssetBalance && enoughNativeAssetForGas)
   ) {
     return null;
   }
 
-  const hasGas = (chainId: ChainId) =>
-    visibleAssets.some(
-      (token) =>
-        token.chainId === chainId &&
-        token.isNativeAsset &&
-        token.decimals === 18 &&
-        positive(token.balance.amount),
-    );
+  const hasGas = (chainId: ChainId) => hasNativeBalance(visibleAssets, chainId);
 
   // No local swap without gas. Avoid suggesting a single route when both
   // USDC and gas are missing.

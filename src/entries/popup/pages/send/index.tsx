@@ -78,6 +78,7 @@ import { useSendInputs } from '../../hooks/send/useSendInputs';
 import { useSendState } from '../../hooks/send/useSendState';
 import { useSendUniqueAsset } from '../../hooks/send/useSendUniqueAsset';
 import { useSendValidations } from '../../hooks/send/useSendValidations';
+import { useBalance } from '../../hooks/useBalance';
 import useKeyboardAnalytics from '../../hooks/useKeyboardAnalytics';
 import { useKeyboardShortcut } from '../../hooks/useKeyboardShortcut';
 import usePrevious from '../../hooks/usePrevious';
@@ -94,7 +95,10 @@ import { ReviewSheet } from './ReviewSheet';
 import { SendTokenInput } from './SendTokenInput';
 import { ToAddressInput } from './ToAddressInput';
 import { ValueInput } from './ValueInput';
-import { getOptimismFundingRoute } from './optimismFunding';
+import {
+  getOptimismFundingRoute,
+  needsOptimismGasCheck,
+} from './optimismFunding';
 
 interface ChildInputAPI {
   blur: () => void;
@@ -613,7 +617,7 @@ export function Send() {
     },
   });
 
-  const fundingRoute =
+  const fundingInput =
     isValidToAddress &&
     toAddress &&
     !toAddressIsTokenContract &&
@@ -621,9 +625,10 @@ export function Send() {
     !showReviewSheet &&
     !waitingForDevice &&
     activeChainId === ChainId.optimism &&
+    !connectedToHardhatOp &&
     !isCustomChain(activeChainId) &&
     visibleOwnedWallets.some((wallet) => wallet.address === address)
-      ? getOptimismFundingRoute({
+      ? {
           asset,
           assetAmount,
           visibleAssets: unhiddenAssets,
@@ -631,8 +636,23 @@ export function Send() {
           gasFee: selectedGas?.gasFee?.amount,
           enoughAssetBalance,
           enoughNativeAssetForGas,
-        })
+        }
       : null;
+
+  const checkGas = !!fundingInput && needsOptimismGasCheck(fundingInput);
+  const optimismBalance = useBalance({
+    address: checkGas ? address : undefined,
+    chainId: ChainId.optimism,
+    query: { enabled: checkGas },
+  });
+  const fundingRoute = fundingInput
+    ? getOptimismFundingRoute(
+        fundingInput,
+        optimismBalance.isSuccess && optimismBalance.isFetchedAfterMount
+          ? optimismBalance.data?.value
+          : undefined,
+      )
+    : null;
 
   const assetAccentColor =
     nft?.predominantColor || asset?.colors?.primary || asset?.colors?.fallback;

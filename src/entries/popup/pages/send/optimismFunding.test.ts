@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { i18n } from '~/core/languages';
 import { ChainId } from '~/core/types/chains';
 
-import { getOptimismFundingRoute } from './optimismFunding';
+import {
+  getOptimismFundingRoute,
+  needsOptimismGasCheck,
+} from './optimismFunding';
 
 type Send = Parameters<typeof getOptimismFundingRoute>[0];
 type Asset = NonNullable<Send['asset']>;
@@ -43,6 +46,43 @@ const quote = (changes: Partial<Send>) =>
   });
 
 describe('Optimism USDC send funding', () => {
+  const missingEth: Send = {
+    asset: usdc,
+    activeChainId: ChainId.optimism,
+    assetAmount: '1',
+    visibleAssets: [usdc, baseEth],
+    enoughAssetBalance: true,
+    enoughNativeAssetForGas: false,
+  };
+
+  it('can bridge gas without an estimate only after confirming zero ETH', () => {
+    expect(needsOptimismGasCheck(missingEth)).toBe(true);
+    expect(getOptimismFundingRoute(missingEth)).toBeNull();
+    expect(getOptimismFundingRoute(missingEth, 1n)).toBeNull();
+    expect(getOptimismFundingRoute(missingEth, 0n)?.href).toBe(
+      'https://www.bitpont.com/bridge/base/eth/optimism/eth/#bridgeTicket',
+    );
+    expect(needsOptimismGasCheck({ ...missingEth, gasFee: '1' })).toBe(false);
+  });
+
+  it('does not request a fallback balance for unrelated or incomplete sends', () => {
+    for (const changes of [
+      { asset: baseUsdc },
+      { activeChainId: ChainId.base },
+      { assetAmount: '0' },
+      { enoughAssetBalance: false },
+      { enoughAssetBalance: undefined },
+      { enoughNativeAssetForGas: true },
+      { gasFee: '0' },
+      { visibleAssets: [usdc] },
+      { visibleAssets: [usdc, eth, baseEth] },
+    ]) {
+      const input = { ...missingEth, ...changes };
+      expect(needsOptimismGasCheck(input)).toBe(false);
+      expect(getOptimismFundingRoute(input, 0n)).toBeNull();
+    }
+  });
+
   it('requires 18-decimal Binance-Peg USDC and BNB on the same network', () => {
     const coin: Asset = {
       ...usdc,
