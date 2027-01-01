@@ -648,7 +648,9 @@ export function Send() {
   const fundingRoute = fundingInput
     ? getOptimismFundingRoute(
         fundingInput,
-        optimismBalance.isSuccess && optimismBalance.isFetchedAfterMount
+        optimismBalance.isSuccess &&
+        optimismBalance.isFetchedAfterMount &&
+        optimismBalance.fetchStatus === 'idle'
           ? optimismBalance.data?.value
           : undefined,
       )
