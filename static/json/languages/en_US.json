@@ -784,6 +784,15 @@
       "insufficient_asset": "Insufficient %{symbol}",
       "insufficient_native_asset_for_gas": "Insufficient %{symbol} for gas"
     },
+    "funding": {
+      "bridge_eth": "Bridge ETH from Base to Optimism ↗",
+      "bridge_bnb": "Bridge Binance-Peg USDC from BNB Smart Chain to Optimism ↗",
+      "bridge_arbitrum": "Bridge USDC from Arbitrum to Optimism ↗",
+      "bridge_polygon": "Bridge USDC from Polygon to Optimism ↗",
+      "bridge_usdc": "Bridge USDC from Base to Optimism ↗",
+      "swap_eth": "Swap ETH for USDC on Optimism ↗",
+      "disclosure": "Bitpont is a third-party service. Fees may apply. Fund your own wallet, then review the send again."
+    },
     "wallets_list": {
       "contacts": "Contacts",
       "my_wallets": "My wallets",
